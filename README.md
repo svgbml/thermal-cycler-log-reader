@@ -4,6 +4,10 @@ Controleert met het temperatuurlog van een PCR-machine of een run het programma 
 
 *English: checks in the temperature log of a thermal cycler whether a run followed its programme, for every cycle and step. Use the English button at the top right.*
 
+<!-- screenshots:start -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview.png" alt="Het voorbeeld in PCR Logboek" width="1200"></picture>
+<!-- screenshots:end -->
+
 ## Gebruiken
 
 1. Download `Thermal-Cycler-Log-Reader.html` bij [Releases](../../releases/latest).
