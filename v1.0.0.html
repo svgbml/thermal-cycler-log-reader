@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://raw.githubusercontent.com/svgbml/thermal-cycler-log-reader/program/; form-action 'none'; base-uri 'none'">
+<title>PCR Logboek</title>
+<link rel="icon" href="data:,">
+<style>
+/* A strip chart recorder: enamel housing, a roll of ruled paper with holes along the edges, one red pen. */
+:root { color-scheme:light dark;
+  --case:light-dark(#e3e0d6,#1d211f); --case-2:light-dark(#d3cfc2,#2a302d); --edge:light-dark(#a7a292,#4a534e);
+  --ink:light-dark(#22282a,#e8ebe3); --dim:light-dark(#50585a,#aeb8b0);
+  --sheet:light-dark(#fbfaf0,#17231d); --grid:light-dark(#c3d9c0,#2f4a3a); --hole:light-dark(#e3e0d6,#1d211f);
+  --pen:light-dark(#c2201b,#ff7b6b); --plan:light-dark(#9fc3dd,#2f6285); --plan-edge:light-dark(#2d6a94,#7fb9de); --lid:light-dark(#6b6f5e,#a9ad97);
+  --fault:light-dark(#ffe08a,#5a4708); --fault-ink:light-dark(#6b4a00,#ffd75e);
+  --act:light-dark(#1f4f45,#a8dcc8); --act-ink:light-dark(#fff,#10231d); --focus:light-dark(#0b57d0,#8ab4ff);
+  --lamp-ok:light-dark(#1e6b46,#7fe0ac); --lamp-check:light-dark(#a3170f,#ff9b8c);
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--case); font:16px/1.5 "Segoe UI",system-ui,sans-serif }
+[hidden] { display:none !important }
+.unseen { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+h1, h2, h3, p, ul, dl, dd { margin:0 }
+h1 { font-size:1.1rem; font-weight:700 }
+h2 { font-size:1.15rem; line-height:1.25 }
+h3 { font-size:1rem; margin:1.25rem 0 .4rem }
+p { max-width:68ch }
+a { color:var(--plan-edge) }
+button, .file, select, input[type=text], textarea { font:inherit; min-height:44px; padding:.35rem .85rem; border:1px solid var(--edge); border-radius:3px; background:var(--sheet); color:var(--ink) }
+button, .file, select { cursor:pointer }
+button:hover:not(:disabled), .file:hover { border-color:var(--ink) }
+button:disabled { color:var(--dim); background:transparent; border-style:dashed; cursor:not-allowed }
+input:disabled { color:var(--dim); background:transparent }
+.act, .file { background:var(--act); border-color:var(--act); color:var(--act-ink); font-weight:600 }
+:focus-visible, .file:focus-within { outline:3px solid var(--focus); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center }
+.dim { color:var(--dim) }
+.bad { color:var(--lamp-check) }
+.n { text-align:right }
+
+header { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; padding:.6rem clamp(1rem,3vw,2rem); background:var(--case-2); border-bottom:1px solid var(--edge) }
+.file { position:relative; display:flex; align-items:center }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+#status { flex:1 1 12rem; overflow-wrap:anywhere }
+.tools { display:flex; flex-wrap:wrap; gap:.4rem }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem clamp(1rem,3vw,2rem); background:var(--fault); color:var(--ink) }
+#update p { flex:1 1 18rem }
+main { padding:clamp(1rem,2.5vw,1.75rem) clamp(1rem,3vw,2rem); max-width:1500px; margin:0 auto }
+
+#start { background:var(--sheet) repeating-linear-gradient(0deg,transparent 0 27px,var(--grid) 27px 28px); border:1px solid var(--edge); padding:clamp(1.25rem,5vw,4rem) }
+#start > div { background:var(--sheet); display:grid; gap:1.1rem; max-width:46rem; padding:.5rem }
+#start h2 { font-size:clamp(1.7rem,4vw,2.6rem); line-height:1.12; max-width:20ch }
+#start ul { padding-left:1.2rem; display:grid; gap:.35rem; max-width:68ch }
+
+#work { display:grid; gap:1.5rem; grid-template-columns:minmax(0,1fr) }
+#result { display:flex; flex-wrap:wrap; gap:.9rem 2rem; align-items:center }
+#verdict { font-size:clamp(1.4rem,2.6vw,2rem); flex:1 1 100%; display:flex; gap:.7rem; align-items:center }
+#verdict::before { content:""; flex:none; width:.8em; height:.8em; border-radius:50%; background:transparent; border:3px solid var(--dim) }
+.ok #verdict::before { background:var(--lamp-ok); border-color:var(--lamp-ok) }
+.check #verdict { color:var(--lamp-check) }
+.check #verdict::before { background:var(--lamp-check); border-color:var(--lamp-check); border-radius:0; transform:rotate(45deg) scale(.85) }
+#facts { display:flex; flex-wrap:wrap; gap:.6rem 1.75rem; flex:1 1 20rem }
+dt { color:var(--dim); font-size:.875rem }
+dd { font-family:var(--mono); font-size:1.02rem }
+
+.bar { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; justify-content:space-between; align-items:center; margin-bottom:.5rem }
+#legend { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:.25rem 1.1rem; font-size:.9rem }
+#legend li::before { content:""; display:inline-block; width:1.4rem; height:0; margin-right:.4rem; vertical-align:middle; border-top:3px solid var(--pen) }
+#legend .plan::before { height:.7rem; background:var(--plan); border:1px solid var(--plan-edge) }
+#legend .lid::before { border-top:2px dashed var(--lid) }
+#legend .fault::before { height:.9rem; background:var(--fault); border:1px solid var(--fault-ink) }
+#paper { border:1px solid var(--edge); cursor:crosshair; touch-action:pan-y; line-height:0; overflow:hidden }
+#paper svg { display:block; width:100%; height:auto }
+.sheet { fill:var(--sheet) } .hole { fill:var(--hole); stroke:var(--edge); stroke-width:.6 }
+.grid { stroke:var(--grid) }
+#paper text { fill:var(--dim); font:12px var(--mono) }
+.pen, .lid { fill:none; stroke-linejoin:round }
+path.pen { stroke:var(--pen); stroke-width:1.7 }
+path.lid { stroke:var(--lid); stroke-width:1.4; stroke-dasharray:5 3 }
+rect.plan { fill:var(--plan); stroke:var(--plan-edge); stroke-width:.7 }
+rect.fault { fill:var(--fault) } .mark { fill:var(--fault-ink) }
+.hair { stroke:var(--ink); stroke-dasharray:2 2 }
+#readout { min-height:1.5em; margin-top:.35rem; max-width:none; font-size:.95rem }
+
+.columns { display:grid; gap:1.5rem 2.5rem }
+.columns > * { min-width:0 }
+#issues { list-style:none; padding:0; margin-top:.6rem; display:grid; gap:.4rem }
+#issues li { border-top:1px solid var(--edge); padding:.35rem 0 0 }
+#issues button { width:100%; text-align:left; border-color:transparent; background:transparent; padding:.35rem .5rem }
+#issues button:hover { background:var(--sheet) }
+#issues .bad, #issues .limit { color:inherit }
+#issues .bad button, #issues .bad span, #issues .limit span, #issues .fine { padding-left:1.7rem; position:relative; display:block }
+#issues .bad button::before, #issues .bad span::before, #issues .limit span::before { content:"!"; position:absolute; left:.45rem; font:700 1rem/1.5 var(--mono); color:var(--lamp-check) }
+#issues .fine::before { content:"✓"; position:absolute; left:.35rem; color:var(--lamp-ok); font-weight:700 }
+#issues .note button, #issues .note span { padding-left:1.7rem }
+#issues small { color:var(--dim); padding-left:1.7rem; font-size:.875rem }
+.map { display:grid; grid-template-columns:minmax(0,1fr); gap:.35rem }
+.cells { display:grid; grid-template-columns:repeat(auto-fill,minmax(26px,1fr)); gap:2px; max-width:calc(var(--n)*40px) }
+.cell { min-height:26px; height:26px; padding:0; border-radius:0; background:var(--sheet); font:700 .8rem/1 var(--mono); border-color:var(--edge) }
+.cell.off { background:var(--fault); color:var(--fault-ink); border-color:var(--fault-ink) }
+.cell.picked { outline:3px solid var(--ink); outline-offset:-1px }
+#maps .dim { font-size:.9rem }
+#maps p { margin-top:.6rem }
+
+#settings { display:grid; gap:.6rem; align-content:start }
+textarea { width:100%; font:1rem/1.6 var(--mono); resize:vertical; background:var(--sheet) }
+textarea[aria-invalid=true] { border:2px solid var(--lamp-check) }
+#settings .dim { font-size:.9rem }
+#settings button { justify-self:start }
+#programBad:empty { display:none }
+fieldset { border:0; border-top:1px solid var(--edge); padding:.6rem 0 0; margin:.4rem 0 0; display:grid; gap:.4rem; min-width:0 }
+legend { font-weight:600; padding-right:.6rem }
+fieldset label { display:grid; grid-template-columns:minmax(0,1fr) minmax(6.5rem,45%); gap:.75rem; align-items:center }
+fieldset input[type=text] { font-family:var(--mono); width:100% }
+fieldset select { width:100%; min-width:0 }
+label.check { display:flex; gap:.5rem; align-items:center; min-height:44px; cursor:pointer }
+.check input { width:1.2rem; height:1.2rem; accent-color:var(--act) }
+
+summary { cursor:pointer; min-height:44px; display:list-item; padding:.6rem 0; font-weight:600 }
+.scroll { overflow-x:auto; max-height:34rem }
+table { border-collapse:collapse; width:100%; background:var(--sheet) }
+th, td { text-align:left; padding:.35rem .8rem; white-space:nowrap }
+th { position:sticky; top:0; background:var(--case-2) }
+th.n { text-align:right }
+td { border-top:1px solid var(--grid); font-family:var(--mono); font-size:.92rem }
+td.n { text-align:right }
+tr.off td { background:var(--fault) }
+
+#hint { position:fixed; inset:0; z-index:2; display:grid; place-items:center; background:var(--case); opacity:.94; font-size:2rem; font-weight:700; pointer-events:none }
+dialog { border:1px solid var(--edge); padding:1.5rem; max-width:min(46rem,92vw); color:var(--ink); background:var(--sheet) }
+dialog::backdrop { background:rgba(15,20,18,.65) }
+dialog ul { padding-left:1.2rem; display:grid; gap:.3rem }
+dialog form { margin-top:1rem }
+
+@media (min-width:1000px) { .columns { grid-template-columns:minmax(0,1.7fr) minmax(19rem,1fr) } }
+@media print {
+  :root { color-scheme:light !important }
+  header .file, header .tools, #update, .acts, .bar .row, #readout, #programHelp, #programReset, #columns, #all { display:none !important }
+  body { background:#fff } main { padding:0 } header { background:none; padding:0 0 .5rem }
+  * { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .columns { grid-template-columns:1.6fr 1fr } #recorder, .map { break-inside:avoid }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="app"></h1>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" accept=".eds,.log,.csv,.tsv,.txt"></label>
+  <p id="status" role="status"></p>
+  <div class="tools">
+    <button type="button" id="clear" data-t="clear"></button>
+    <button type="button" id="help" data-t="help"></button>
+    <label class="pick"><span class="unseen" data-t="theme"></span><select id="theme"></select></label>
+    <button type="button" id="lang"></button>
+  </div>
+</header>
+<div id="update" role="status" hidden>
+  <p id="updateText"></p>
+  <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+  <button type="button" id="updateLater" data-t="updateLater"></button>
+</div>
+<main>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p data-t="startText"></p>
+      <ul id="formats"></ul>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><span class="dim" data-t="privacy"></span></div>
+    </div>
+  </section>
+  <div id="work" hidden>
+    <section id="result" aria-labelledby="verdict">
+      <h2 id="verdict"></h2>
+      <dl id="facts"></dl>
+      <div class="row acts"><button type="button" id="save" data-t="save"></button><button type="button" id="print" data-t="print"></button></div>
+    </section>
+    <section id="recorder" aria-labelledby="chartTitle">
+      <h2 id="chartTitle" class="unseen" data-t="chartTitle"></h2>
+      <div class="bar">
+        <ul id="legend"></ul>
+        <div class="row"><button type="button" id="earlier" data-t="earlier"></button><button type="button" id="nearer" data-t="nearer"></button><button type="button" id="wider" data-t="wider"></button><button type="button" id="further" data-t="further"></button><button type="button" id="whole" data-t="whole"></button></div>
+      </div>
+      <div id="paper" tabindex="0" role="img"></div>
+      <p id="readout" class="dim"></p>
+    </section>
+    <div class="columns">
+      <section aria-labelledby="issuesTitle">
+        <h2 id="issuesTitle" data-t="issuesTitle"></h2>
+        <ul id="issues"></ul>
+        <div id="maps"></div>
+      </section>
+      <section id="settings" aria-labelledby="programTitle">
+        <h2 id="programTitle" data-t="programTitle"></h2>
+        <label for="program" id="programFrom"></label>
+        <textarea id="program" rows="6" spellcheck="false" autocomplete="off" aria-describedby="programBad programHelp"></textarea>
+        <p id="programBad" class="bad" role="status"></p>
+        <p id="programHelp" class="dim" data-t="programHelp"></p>
+        <button type="button" id="programReset" data-t="programReset"></button>
+        <fieldset><legend data-t="limitsLegend"></legend>
+          <label><span data-t="tolTemp"></span><input type="text" inputmode="decimal" id="tolTemp"></label>
+          <label><span data-t="tolTime"></span><input type="text" inputmode="decimal" id="tolTime"></label>
+          <label><span data-t="lidTarget"></span><input type="text" inputmode="decimal" id="lidTarget"></label>
+          <label><span data-t="tolLid"></span><input type="text" inputmode="decimal" id="tolLid"></label>
+        </fieldset>
+        <fieldset id="columns"><legend data-t="columnsLegend"></legend>
+          <label><span data-t="colTime"></span><select id="colTime"></select></label>
+          <label><span data-t="colUnit"></span><select id="colUnit"></select></label>
+          <label><span data-t="colTemp"></span><select id="colTemp"></select></label>
+          <label><span data-t="colLid"></span><select id="colLid"></select></label>
+          <label class="check"><input type="checkbox" id="fahrenheit"><span data-t="fahrenheit"></span></label>
+        </fieldset>
+      </section>
+    </div>
+    <details id="all">
+      <summary data-t="allSteps"></summary>
+      <div class="scroll"><table>
+        <thead><tr><th data-t="hStage"></th><th data-t="hCycle"></th><th data-t="hStep"></th><th class="n" data-t="hAt"></th><th class="n" data-t="hWant"></th><th class="n" data-t="hGot"></th><th class="n" data-t="hOff"></th><th class="n" data-t="hWantTime"></th><th class="n" data-t="hTime"></th><th class="n" data-t="hRamp"></th><th data-t="hNote"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+  </div>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="methodTitle"></h3><ul id="method"></ul>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script>
+'use strict';
+// Everything that differs per tool and is needed in more than one place.
+const TOOL = {
+  id: 'thermal-cycler-log-reader',          // name of the repository; also the prefix for everything stored in the browser
+  version: '1.0.0',      // the release gets the same number, with a v in front
+  file: 'Thermal-Cycler-Log-Reader.html',      // the finished program in dist/
+  connect: [],  // addresses the tool gets data from; if empty, the browser blocks all internet once a file is open
+};
+if (typeof module !== 'undefined') module.exports = TOOL;
+</script>
+<script>
+'use strict';
+// Texts of the shared parts. The texts of the tool itself are in text.js; a text there with the same name wins.
+globalThis.KIT_TEXT = {
+  nl: {
+    other: 'English', help: 'Uitleg', close: 'Sluiten', clear: 'Leegmaken', release: 'Laat los om te openen', limitsTitle: 'Waar je op moet letten',
+    theme: 'Weergave', theme_system: 'Zoals het apparaat', theme_light: 'Licht', theme_dark: 'Donker',
+    networkTitle: 'Internet', networkSealed: 'Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding, tot je op Leegmaken klikt.',
+    networkOther: 'Het programma haalt gegevens op bij: {hosts}.', networkUpdates: 'Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is.', versionNow: 'Dit is versie {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Feedback geven op GitHub', feedbackText: 'Opent een bericht op GitHub met alleen de naam en versie van dit programma, je browser en de taal al ingevuld. Je leest het na en verstuurt het zelf. Daarvoor heb je een GitHub-account nodig, en iedereen kan het bericht lezen.',
+    feedbackWhat: '**Wat gaat er mis, of wat mis je?**', feedbackBefore: '**Wat deed je vlak daarvoor?**', feedbackPublic: '_Iedereen kan dit lezen. Zet er geen zaakgegevens, namen of eigen bestanden in._',
+    feedbackLang: 'Nederlands', feedbackFile: 'geopend als bestand', feedbackWeb: 'geopend op een website',
+    progressOpen: 'Naar mijn voortgang', progressText: 'zet deze totalen op één pagina met die van de andere oefentools. Ze blijven in je browser.',
+    updateNew: 'Versie {v} staat klaar; je gebruikt {now}. Klik op Bijwerken en kies dit programmabestand om het te vervangen.',
+    updateInstall: 'Bijwerken', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Zoek nu', updateAuto: 'Elke dag automatisch naar updates zoeken', updatePage: 'Alle versies op GitHub',
+    updateBusy: 'Bezig met zoeken.', updateNone: 'Je hebt de nieuwste versie.', updateFail: 'Zoeken lukte niet. Controleer je internetverbinding of probeer het later opnieuw.',
+    updateSealed: 'Er is een bestand open, dus internet is geblokkeerd. Klik eerst op Leegmaken.',
+    updateSaved: 'Versie {v} staat bij je downloads. Open dat bestand; het oude kun je weggooien.', updateWriteFail: 'Vervangen lukte niet. Download versie {v} via Uitleg, Alle versies op GitHub.',
+    updateDone: 'Bijgewerkt naar versie {v}.', updateElsewhere: 'Versie {v} is opgeslagen, maar dit is nog het oude bestand. Open het nieuwe.',
+  },
+  en: {
+    other: 'Nederlands', help: 'Help', close: 'Close', clear: 'Clear', release: 'Release to open', limitsTitle: 'Keep in mind',
+    theme: 'Appearance', theme_system: 'Same as device', theme_light: 'Light', theme_dark: 'Dark',
+    networkTitle: 'Internet', networkSealed: 'Your files stay on your own computer. As soon as you open a file, the browser blocks every connection, until you click Clear.',
+    networkOther: 'The program gets data from: {hosts}.', networkUpdates: 'The downloaded program asks GitHub at most once a day whether there is a new version.', versionNow: 'This is version {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Give feedback on GitHub', feedbackText: 'Opens a message on GitHub with only the name and version of this program, your browser and the language filled in. You read it and send it yourself. You need a GitHub account for that, and everyone can read the message.',
+    feedbackWhat: '**What goes wrong, or what is missing?**', feedbackBefore: '**What did you do just before that?**', feedbackPublic: '_Everyone can read this. Do not include case data, names or your own files._',
+    feedbackLang: 'English', feedbackFile: 'opened as a file', feedbackWeb: 'opened on a website',
+    progressOpen: 'To my progress', progressText: 'puts these totals on one page with those of the other practice tools. They stay in your browser.',
+    updateNew: 'Version {v} is ready; you are using {now}. Click Update and choose this program file to replace it.',
+    updateInstall: 'Update', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Check now', updateAuto: 'Check for updates automatically every day', updatePage: 'All versions on GitHub',
+    updateBusy: 'Checking.', updateNone: 'You have the latest version.', updateFail: 'Checking failed. Check your internet connection or try again later.',
+    updateSealed: 'A file is open, so internet is blocked. Click Clear first.',
+    updateSaved: 'Version {v} is in your downloads. Open that file; you can delete the old one.', updateWriteFail: 'Replacing failed. Download version {v} through Help, All versions on GitHub.',
+    updateDone: 'Updated to version {v}.', updateElsewhere: 'Version {v} is saved, but this is still the old file. Open the new one.',
+  },
+};
+</script>
+<script>
+'use strict';
+// Shared by all tools made from the starter kit: files, tables, language, theme, storage and updates.
+// Keep changes for one tool in app.js, so that this file stays the same everywhere.
+
+// ---------- without a screen (also used by test.js) ----------
+const Kit = {
+  // Reads comma, semicolon or tab separated text, with quotes, into rows of cells.
+  parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+    const sep = [';', '\t', ','].map((s) => [first.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endRow = () => { row.push(cell); if (row.length > 1 || row[0].trim()) rows.push(row); row = []; cell = ''; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else if (c === '"' && cell === '') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+      else cell += c;
+    }
+    if (cell || row.length) endRow();
+    return rows;
+  },
+  // Dutch Excel expects a semicolon and a decimal comma. Text that Excel would run as a formula gets an apostrophe.
+  toCsv(rows, lang) {
+    const nl = lang === 'nl', sep = nl ? ';' : ',';
+    const cell = (v) => {
+      if (typeof v === 'number') return nl ? String(v).replace('.', ',') : String(v);
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s) && Kit.number(s) === null) s = `'${s}`;
+      return /[";,\t\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
+  },
+  // '1.234,5', '1,234.5', '12,4' and '1e-3' become numbers; anything else becomes null.
+  // One separator is read as the decimal sign, so '1.234' is 1.234.
+  number(s) {
+    s = String(s).trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+    else if (/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(s) || /^[+-]?\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replaceAll(',', '');
+    else s = s.replace(',', '.');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  isNewer(a, b) { // is version a newer than version b?
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  },
+};
+globalThis.Kit = Kit;
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  // ---------- storage ----------
+  // All tools on svgbml.github.io share one storage, so every key starts with the name of the tool.
+  const recall = (key, fallback = null) => { try { return JSON.parse(localStorage.getItem(`${TOOL.id}:${key}`)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(`${TOOL.id}:${key}`, JSON.stringify(value)); return true; } catch { return false; } };
+
+  // ---------- language and theme ----------
+  let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
+  const all = (key) => TEXT[lang][key] ?? KIT_TEXT[lang][key];
+  const t = (key, vars = {}) => all(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const num = (n, digits = 2) => (n === null ? '' : n.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: digits }));
+  const themes = ['system', 'light', 'dark'];
+  let theme = recall('theme', 'system');
+  function setTheme() {
+    if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+  }
+  function renderText() {
+    document.documentElement.lang = lang;
+    document.title = t('app');
+    document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
+    $('lang').textContent = t('other');
+    $('lang').lang = lang === 'nl' ? 'en' : 'nl';
+    $('limits').replaceChildren(...all('limits').map((x) => el('li', {}, x)));
+    $('network').textContent = [TOOL.connect.length ? t('networkOther', { hosts: TOOL.connect.map((u) => new URL(u).host).join(', ') }) : t('networkSealed'), t('networkUpdates'), t('versionNow', { v: TOOL.version })].join(' ');
+    $('theme').replaceChildren(...themes.map((x) => el('option', { value: x }, t('theme_' + x))));
+    setTheme();
+    renderFeedback();
+    renderUpdate();
+    render(); // in app.js
+  }
+
+  // ---------- files ----------
+  function download(name, content, type = 'text/csv') {
+    const a = el('a', { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // UTF-8, or the older Windows encoding that Excel and many instruments still write.
+  async function readText(file) {
+    const bytes = await file.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  // Calls open(files) for the file button and for files dropped anywhere in the window.
+  function onFiles(open) {
+    let depth = 0;
+    const hint = (on) => { $('hint').hidden = !on; };
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    $('files').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await open(list); } };
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; hint(true); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; hint(false); const list = [...e.dataTransfer.files]; if (list.length) { seal(); await open(list); } });
+  }
+
+  // ---------- feedback ----------
+  // Fills in a new issue on GitHub. The person sees it there and sends it. Nothing from the person's files, answers or
+  // screen may go in here: only the name and version of the tool, the browser and the language.
+  function browserName(ua = navigator.userAgent) {
+    const [, name, v] = [['Edge', /Edg\w*\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]]
+      .map(([n, re]) => [re.test(ua), n, ua.match(re)?.[1]]).find(([ok]) => ok) ?? [];
+    const on = [['Android', /Android/], ['iPhone/iPad', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Macintosh/], ['Linux', /Linux|CrOS/]].find(([, re]) => re.test(ua))?.[0];
+    return [name ? `${name} ${v}` : '?', on].filter(Boolean).join(', ');
+  }
+  function feedbackUrl() {
+    const facts = [`${TOOL.id} ${TOOL.version}`, browserName(), t('feedbackLang'), t(location.protocol === 'file:' ? 'feedbackFile' : 'feedbackWeb')];
+    const body = `${t('feedbackWhat')}\n\n\n\n${t('feedbackBefore')}\n\n\n\n${t('feedbackPublic')}\n\n---\n${facts.join('\n')}\n`;
+    return `https://github.com/svgbml/${TOOL.id}/issues/new?body=${encodeURIComponent(body)}`;
+  }
+  const feedbackBox = el('div', { id: 'feedback' }); // the kit makes this itself, so index.html needs nothing for it
+  function renderFeedback() {
+    feedbackBox.replaceChildren(el('h3', {}, t('feedbackTitle')), el('p', {}, t('feedbackText')),
+      el('p', {}, el('a', { href: feedbackUrl(), target: '_blank', rel: 'noreferrer' }, t('feedbackOpen'))));
+    if (!feedbackBox.isConnected) $('updates').before(feedbackBox);
+  }
+
+  // ---------- progress of practice tools ----------
+  // Puts a link after an element that opens the page with the results of all practice tools.
+  // parts: [[name nl, name en, right, total], ...] in whole numbers, counted since the results were last cleared.
+  // points: the numbers are points instead of questions. Call it each time the results are drawn; without results it hides.
+  // Leave out a total whose parts are in the list too, or answers count twice. The part after # is not sent to a server.
+  const bothNames = (key) => [TEXT.nl[key], TEXT.en[key]];
+  const progressBox = el('p', { id: 'progressLink' });
+  function showProgress(after, parts, points = false) {
+    const p = parts.filter((x) => x[3] > 0);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ v: 1, t: TOOL.id, k: points ? 'p' : 'n', p }))));
+    const href = `https://svgbml.github.io/#voortgang=${code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    progressBox.replaceChildren(el('a', { href, target: '_blank', rel: 'noreferrer' }, t('progressOpen')), ` ${t('progressText')}`);
+    progressBox.hidden = !p.length;
+    if (!progressBox.isConnected) after.after(progressBox);
+  }
+
+  // ---------- updates ----------
+  // The release workflow puts the newest program and latest.json on the branch "program".
+  // Only for the downloaded file: a page on the web is always the newest version.
+  const canUpdate = location.protocol === 'file:';
+  const source = `https://raw.githubusercontent.com/svgbml/${TOOL.id}/program/`;
+  const releases = `https://github.com/svgbml/${TOOL.id}/releases/latest`;
+  let updateState = null, newest = null, later = false, sealed = false; // newest: { version, bytes }, downloaded and checked
+  const get = async (name) => {
+    const r = await fetch(source + name, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(r.status);
+    return r;
+  };
+  function renderUpdate() {
+    const vars = { v: newest?.version, now: TOOL.version };
+    $('update').hidden = !newest || later;
+    $('updateText').textContent = newest ? t(updateState === 'updateSaved' || updateState === 'updateWriteFail' ? updateState : 'updateNew', vars) : '';
+    $('updates').hidden = !canUpdate;
+    $('updateAuto').checked = recall('auto', true);
+    $('updateCheck').disabled = sealed || updateState === 'updateBusy';
+    $('updatePage').href = releases;
+    $('updateState').textContent = sealed && !newest ? t('updateSealed') : updateState ? t(updateState, vars) : '';
+  }
+  async function checkUpdate() {
+    updateState = 'updateBusy';
+    renderUpdate();
+    try {
+      const { version, sha256 } = await (await get('latest.json')).json();
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version');
+      remember('newest', version);
+      if (Kit.isNewer(version, TOOL.version)) {
+        const bytes = await (await get(`v${version}.html`)).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== sha256) throw new Error('incomplete download');
+        newest = { version, bytes };
+        later = false;
+        updateState = 'updateNew';
+      } else updateState = 'updateNone';
+    } catch { updateState = 'updateFail'; } // offline, no release yet, or an incomplete download
+    remember('checked', Date.now());
+    renderUpdate();
+  }
+  // Chrome and Edge can replace the program itself; other browsers save the new file as a download.
+  async function installUpdate() {
+    const { version, bytes } = newest;
+    if (!globalThis.showSaveFilePicker) {
+      download(TOOL.file, bytes, 'text/html');
+      updateState = 'updateSaved';
+      return renderUpdate();
+    }
+    try {
+      const own = decodeURIComponent(location.pathname.split('/').pop()) || TOOL.file;
+      const handle = await showSaveFilePicker({ id: 'program', startIn: 'downloads', suggestedName: own, types: [{ accept: { 'text/html': ['.html'] } }] });
+      const out = await handle.createWritable();
+      await out.write(bytes);
+      await out.close();
+      remember('installed', version);
+      location.reload(); // the same file, now with the new version in it
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the person closed the window
+      updateState = 'updateWriteFail';
+      renderUpdate();
+    }
+  }
+  // After this the browser refuses every connection until the page is loaded again.
+  // onFiles calls it; call it yourself when private data comes in another way, such as typing or pasting.
+  function seal() {
+    if (sealed || TOOL.connect.length) return;
+    sealed = true;
+    document.head.append(el('meta', { httpEquiv: 'Content-Security-Policy', content: "connect-src 'none'" }));
+    renderUpdate();
+  }
+
+  // ---------- start ----------
+  // app.js calls this once, after it has defined render().
+  function start() {
+    $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+    $('theme').onchange = () => { theme = $('theme').value; remember('theme', theme); setTheme(); };
+    $('help').onclick = () => $('about').showModal();
+    $('clear').onclick = () => location.reload(); // empties everything and allows the update check again
+    $('updateCheck').onclick = checkUpdate;
+    $('updateInstall').onclick = installUpdate;
+    $('updateLater').onclick = () => { later = true; renderUpdate(); };
+    $('updateAuto').onchange = () => remember('auto', $('updateAuto').checked);
+    renderText();
+    const installed = recall('installed'); // set just before the restart after an update
+    if (installed) {
+      remember('installed', null);
+      $('status').textContent = installed === TOOL.version ? t('updateDone', { v: installed }) : t('updateElsewhere', { v: installed });
+      if (installed !== TOOL.version) return;
+    }
+    const known = recall('newest') || TOOL.version;
+    if (canUpdate && recall('auto', true) && (Date.now() - recall('checked', 0) > 864e5 || Kit.isNewer(known, TOOL.version))) checkUpdate();
+  }
+  Object.assign(globalThis, { $, el, recall, remember, t, num, download, readText, onFiles, seal, start, showProgress, bothNames });
+  Object.defineProperty(globalThis, 'lang', { get: () => lang });
+}
+</script>
+<script>
+'use strict';
+// Opens a zip file such as .eds. The same code as in svgbml/raw-qpcr-viewer.
+const MAX = 300e6; // refuse a part larger than this, so that a damaged file cannot fill the memory
+
+const Zip = {
+  table: Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }),
+  sum(bytes) { let c = -1; for (const b of bytes) c = Zip.table[(c ^ b) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; },
+  // name in lower case with forward slashes -> function that returns the text
+  open(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), files = new Map();
+    let end = bytes.length - 22;
+    const low = Math.max(0, end - 65535);
+    while (end >= low && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < low || end < 0) throw new Error('zip');
+    let at = v.getUint32(end + 16, true);
+    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+      if (at + 46 > bytes.length || v.getUint32(at, true) !== 0x02014b50) throw new Error('zip');
+      const flags = v.getUint16(at + 8, true), method = v.getUint16(at + 10, true), sum = v.getUint32(at + 16, true), packed = v.getUint32(at + 20, true), size = v.getUint32(at + 24, true);
+      const [a, b, c] = [28, 30, 32].map((o) => v.getUint16(at + o, true)), local = v.getUint32(at + 42, true);
+      const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + a)).replaceAll('\\', '/').toLowerCase();
+      files.set(name, async () => {
+        if (flags & 1 || size > MAX || local + 30 > bytes.length || v.getUint32(local, true) !== 0x04034b50) throw new Error('zip');
+        const from = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+        const part = bytes.subarray(from, from + packed);
+        if (part.length < packed) throw new Error('zip');
+        const text = (b) => { if (Zip.sum(b) !== sum) throw new Error('zip'); return new TextDecoder().decode(b); }; // a damaged part must not pass for data
+        if (method === 0) return text(part);
+        if (method !== 8) throw new Error('zip');
+        const reader = new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), out = new Uint8Array(size);
+        let done = 0;
+        for (let r = await reader.read(); !r.done; r = await reader.read()) {
+          if (done + r.value.length > size) throw new Error('zip');
+          out.set(r.value, done);
+          done += r.value.length;
+        }
+        if (done < size) throw new Error('zip');
+        return text(out);
+      });
+      at += 46 + a + b + c;
+    }
+    return files;
+  },
+};
+globalThis.Zip = Zip;
+</script>
+<script>
+'use strict';
+// Reads logs of a PCR machine, without anything from the screen. Two kinds:
+//   messages.log from Applied Biosystems instruments (QuantStudio, StepOne, ViiA 7), alone or inside an .eds file
+//   a table (CSV or text) with a time column and one or more temperature columns
+// Both give { kind, t, temps, lid, holds, notes ... }; t is in seconds from the first reading.
+const Log = {
+  // ---------- messages.log ----------
+  // Lines look like: Temperature 1688415632.670 -sample=33.3,33.3 -heatsink=32.6 -cover=103.7 -block=33.3,33.3
+  //                  Run 1688415686.449 Holding -time=600
+  parseMessages(text) {
+    const t = [], temps = [], block = [], lid = [], events = [], holds = [];
+    let stage = '', cycle = null, step = null, target = null, rate = null, hold = null, rampStart = null, lidTarget = null, instrument = '', completed = false, ended = false;
+    const list = (s) => (s ? s.split(',').map((x) => (x.trim() === '' ? NaN : Number(x))) : []);
+    const option = (line, name) => line.match(new RegExp(` -${name}=(\\S*)`))?.[1];
+    const close = (at) => { if (hold) { hold.end = at; holds.push(hold); hold = null; } };
+    let last = null;
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^(Temperature|Run|Info) (\d+(?:\.\d+)?) ?(.*)$/.exec(line);
+      if (!m) continue;
+      const at = Number(m[2]), rest = m[3];
+      if (m[1] === 'Temperature') {
+        const sample = list(option(line, 'sample')), blocks = list(option(line, 'block'));
+        // some files start with a few readings in which the sample temperature is still 0
+        const usable = sample.length && sample.some((x) => x !== 0) ? sample : blocks;
+        if (!usable.some(Number.isFinite) || (t.length && at <= t[t.length - 1])) continue;
+        t.push(at); temps.push(usable); block.push(blocks); lid.push(Log.finite(option(line, 'cover')));
+        last = at;
+        continue;
+      }
+      if (m[1] === 'Info') { const p = /^Instrument Properties:.*-product=(\S+)/.exec(rest); if (p) instrument = p[1]; continue; }
+      last = at;
+      const word = rest.split(' ', 1)[0];
+      if (word === 'Stage') { close(at); stage = rest.slice(6).trim(); cycle = step = null; }
+      else if (word === 'Cycle') { close(at); cycle = Log.finite(rest.slice(6)); step = null; }
+      else if (word === 'Step') { close(at); step = Log.finite(rest.slice(5)); }
+      else if (word === 'Ramping') {
+        const zones = (option(line, 'zones') ?? '').split(','), to = list(option(line, 'targets')), rates = list(option(line, 'rates'));
+        const cover = zones.findIndex((z) => /cover/i.test(z)), own = zones.flatMap((z, i) => (/^zone/i.test(z) ? [i] : []));
+        if (cover >= 0 && Number.isFinite(to[cover])) lidTarget = to[cover];
+        if (own.length) { target = own.map((i) => to[i]); rate = rates[own[0]] ?? null; rampStart = at; }
+      } else if (word === 'Holding' && /^\d+$/.test(stage)) {
+        close(at);
+        hold = { stage: Number(stage), cycle: cycle ?? 1, step: step ?? 1, target: target && Log.mean(target), targets: target, rate, rampStart, start: at, asked: Log.finite(option(line, 'time')) };
+      } else if (word === 'Completed') { close(at); completed = true; }
+      else if (word === 'Ended') { close(at); ended = true; }
+      if (/\b(paus|resum|abort|stopp|skipp|power|fail|error)/i.test(rest) && !/Pending Pause Cancelled/i.test(rest)) events.push({ at, text: rest.slice(0, 160) });
+    }
+    const open = !!hold;
+    if (last !== null) close(last);
+    if (!t.length) throw new Error('noReadings');
+    const zero = t[0], rel = (x) => (x === null ? null : x - zero);
+    for (const h of holds) { h.start = rel(h.start); h.end = rel(h.end); h.rampStart = rel(h.rampStart); }
+    return { kind: 'instrument', instrument, clock: zero * 1000, t: t.map((x) => x - zero), temps, block, lid: lid.some((x) => x !== null) ? lid : null, lidTarget, holds,
+      events: events.map((e) => ({ ...e, at: rel(e.at) })), completed, ended, open, method: Log.stagesFromMessages(text) };
+  },
+  finite: (s) => { const n = s === undefined || s === null || String(s).trim() === '' ? NaN : Number(s); return Number.isFinite(n) ? n : null; },
+  mean: (a) => a.reduce((x, y) => x + y, 0) / a.length,
+
+  // The instrument also writes the programme itself in the log, as STAGe / STEP / RAMP / HOLD lines.
+  stagesFromMessages(text) {
+    const stages = [];
+    let step = null;
+    for (const line of text.split(/\r?\n/)) {
+      let m;
+      if (/^<\/quote\.message>/.test(line) && stages.length) break;
+      if ((m = /^\s*STAGe\s+(.*)/i.exec(line))) stages.push({ repeat: Number(/-repeat=(\d+)/i.exec(m[1])?.[1] ?? 1), steps: [] });
+      else if (stages.length && /^\s*STEP\b/i.test(line)) stages[stages.length - 1].steps.push(step = { temp: null, time: 0 });
+      else if (step && (m = /^\s*RAMP\s+(.*)/i.exec(line))) {
+        const plain = m[1].replace(/-\w+=\S+/g, ' ').trim().split(/\s+/).map(Number).filter(Number.isFinite);
+        if (plain.length) step.temp = Log.mean(plain);
+        const inc = Number(/-increment=(\S+)/i.exec(m[1])?.[1] ?? 0);
+        if (inc) { step.inc = inc; step.incFrom = Number(/-incrementCycle=(\d+)/i.exec(m[1])?.[1] ?? 2); }
+      } else if (step && (m = /^\s*(HOLD|HoldAndCollect)\b(.*)/i.exec(line))) {
+        const plain = m[2].replace(/-\w+=\S+/g, ' ').trim().split(/\s+/)[0];
+        step.time = Number(plain) || 0;
+        const inc = Number(/-increment=(\S+)/i.exec(m[2])?.[1] ?? 0);
+        if (inc) { step.incTime = inc; step.incFrom ??= Number(/-incrementCycle=(\d+)/i.exec(m[2])?.[1] ?? 2); }
+      }
+    }
+    return stages.filter((s) => s.steps.length && s.steps.every((p) => p.temp !== null));
+  },
+
+  // ---------- .eds: a zip file with messages.log in it ----------
+  async readEds(bytes) {
+    const files = Zip.open(bytes), name = [...files.keys()].find((n) => n.split('/').pop() === 'messages.log');
+    if (!name) throw new Error('noReadings');
+    return Log.parseMessages(await files.get(name)());
+  },
+
+  // ---------- a table ----------
+  isMessages: (text) => /^(Temperature|Run) \d+(\.\d+)? /m.test(text),
+  // Finds the separator, the line with names and the columns; lines above the table are skipped.
+  parseTable(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/), full = lines.filter((l) => l.trim());
+    const split = { ';': (l) => l.split(';'), '\t': (l) => l.split('\t'), ',': (l) => l.split(','), ' ': (l) => l.trim().split(/\s{2,}/) };
+    const clean = (c) => c.trim().replace(/^"(.*)"$/, '$1').replaceAll('""', '"').trim();
+    const value = (c) => Kit.number(c.replace(/\s*°?\s*[CF]$/, '')), filled = (c) => value(c) !== null || Log.clock(c) !== null;
+    let best = null;
+    for (const [sep, cut] of Object.entries(split)) {
+      const rows = full.map((l) => cut(l).map(clean)), good = rows.filter((r) => r.length > 1 && r.filter(filled).length >= 2);
+      const width = Calc.median(good.map((r) => r.length)), n = good.filter((r) => r.length === width).length;
+      // with a decimal comma, a comma also splits the numbers: a semicolon or tab then wins because it is tried first
+      if (n >= 3 && (!best || n > best.n * 1.2)) best = { rows, n, width, sep };
+    }
+    if (!best) throw new Error('noTable');
+    const at = best.rows.findIndex((r) => r.length >= 2 && r.filter(filled).length >= 2 && Math.abs(r.length - best.width) <= 1);
+    const above = best.rows[at - 1], named = above && above.length >= 2 && above.filter((c) => c && !filled(c)).length >= 2;
+    const body = best.rows.slice(at).filter((r) => r.filter(filled).length >= 2), wide = Math.max(best.width, named ? above.length : 0);
+    const columns = Array.from({ length: wide }, (_, k) => {
+      const cells = body.map((r) => r[k] ?? ''), numbers = cells.map(value), clocks = cells.map(Log.clock);
+      const isClock = clocks.filter((x) => x !== null).length > cells.length / 2;
+      const some = numbers.filter((x) => x !== null);
+      return { index: k, name: (named && above[k]) || '', clock: isClock, date: isClock && cells.some((c) => /\d[-/.]\d+[-/.]\d/.test(c)), numeric: some.length > cells.length / 2, values: isClock ? clocks : numbers,
+        lo: some.reduce((m, x) => Math.min(m, x), Infinity), hi: some.reduce((m, x) => Math.max(m, x), -Infinity),
+        rising: some.length > 2 && some.every((x, i) => !i || x >= some[i - 1]) && some[some.length - 1] > some[0] };
+    }).filter((c) => c.clock || c.numeric);
+    const timeName = /time|tijd|zeit|elapsed|second|\bsec\b|\bmin\b|\bs\b/i, setName = /set|target|doel|soll|gewenst|program/i, lidName = /lid|cover|deksel|deckel/i;
+    const other = /cycle|cyclus|step|stap|stage|fase|\bno\b|\bnr\b|index|ramp|rate|power|volt|\bamp|current|humid|vocht|heat ?sink|ambient|omgeving/i;
+    // the time of the day alone starts again at midnight, so a column with a date is better
+    const time = columns.find((c) => c.date) ?? columns.find((c) => c.clock) ?? columns.find((c) => c.rising && timeName.test(c.name)) ?? columns.find((c) => c.rising);
+    const warm = columns.filter((c) => c !== time && c.numeric && !c.clock && c.hi <= 230 && c.lo >= -30 && c.hi > 30 && !setName.test(c.name) && !other.test(c.name));
+    const lid = warm.find((c) => lidName.test(c.name)) ?? null, rest = warm.filter((c) => !lidName.test(c.name)), sample = rest.filter((c) => /sample|monster|probe|tube|well/i.test(c.name));
+    if (!time || !rest.length) throw new Error('noTable');
+    const unit = time.clock ? 's' : /\bms\b|milli/i.test(time.name) ? 'ms' : /min/i.test(time.name) ? 'min' : /\b(h|hr|hours?|uur|uren)\b/i.test(time.name) ? 'h' : 's';
+    return { columns, lines: body.length, guess: { time: time.index, unit, temp: (sample.length ? sample : rest).length === 1 ? (sample[0] ?? rest[0]).index : 'all', lid: lid?.index ?? '', fahrenheit: rest.some((c) => /°\s*F\b|fahrenheit|\(F\)/i.test(c.name)) }, warm: rest.map((c) => c.index), sample: (sample.length ? sample : rest).map((c) => c.index) };
+  },
+  // 13:05:10, 5:10.5, 2026-12-28 13:05:10, 28-12-2026 13:05 and 1:05:10 PM become seconds
+  clock(s) {
+    const m = /^(?:(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})[T ,]+)?(\d{1,3}):(\d{2})(?::(\d{2}))?([.,]\d+)?\s*(am|pm)?(?:Z|[+-]\d\d:?\d\d)?$/i.exec(s.trim());
+    if (!m) return null;
+    let h = Number(m[4]);
+    if (m[8]) h = (h % 12) + (/pm/i.test(m[8]) ? 12 : 0);
+    const part = m[7] ? Number(m[7].replace(',', '.')) : 0;
+    // two parts without a date are minutes and seconds, as on a timer
+    const day = m[1] !== undefined, sec = m[6] !== undefined || day || m[8] ? h * 3600 + m[5] * 60 + Number(m[6] ?? 0) : h * 60 + Number(m[5]);
+    if (!day) return sec + part;
+    let [a, b, c] = [m[1], m[2], m[3]].map(Number);
+    if (m[1].length < 3) { [a, c] = [c, a]; if (b > 12) [b, c] = [c, b]; }
+    return Date.UTC(a < 100 ? a + 2000 : a, b - 1, c) / 1000 + sec + part;
+  },
+  fromTable(table, choice) {
+    const col = (i) => table.columns.find((c) => c.index === Number(i)), time = col(choice.time), scale = time.clock ? 1 : { ms: 0.001, s: 1, min: 60, h: 3600 }[choice.unit];
+    const temp = (choice.temp === 'all' ? table.sample : [choice.temp]).map(col), lidCol = choice.lid === '' ? null : col(choice.lid);
+    const c = (x) => (x === null || !choice.fahrenheit ? x : (x - 32) / 1.8);
+    const t = [], temps = [], lid = [];
+    let plus = 0, back = 0;
+    for (let i = 0; i < table.lines; i++) {
+      let at = time.values[i];
+      const now = temp.map((k) => c(k.values[i]));
+      if (at === null || now.every((x) => x === null)) continue;
+      at = at * scale + plus;
+      const last = t[t.length - 1];
+      if (t.length && time.clock && !time.date && last - at > 43200) { plus += 86400; at += 86400; } // past midnight
+      if (t.length && at <= last) { back++; continue; }
+      t.push(at); temps.push(now.map((x) => x ?? NaN)); lid.push(lidCol ? c(lidCol.values[i]) : null);
+    }
+    if (t.length < 3) throw new Error('noTable');
+    const keep = temps.map((r) => r.filter(Number.isFinite)), zero = t[0];
+    return { kind: 'table', instrument: '', clock: time.date ? zero * 1000 : null, t: t.map((x) => x - zero), temps: keep, lid: lidCol ? lid : null, lidTarget: null, holds: null, events: [], completed: false, method: [], dropped: back };
+  },
+};
+globalThis.Log = Log;
+</script>
+<script>
+'use strict';
+// The programme, the holds in a temperature curve, and the comparison of the two. Nothing here touches the screen.
+
+const Program = {
+  // One stage per line: "95 10:00", "40x 95 0:15, 60 1:00", "10x 65 0:30 -1/c, 72 0:45", "4 inf".
+  // Gives { stages, bad }, where bad is the number of the first line that could not be read.
+  parse(text) {
+    const stages = [];
+    let bad = 0;
+    text.split(/\r?\n/).forEach((raw, i) => {
+      let line = raw.replace(/#.*$/, '').trim();
+      if (!line || bad) return;
+      const times = /^(\d+)\s*[x×*]\s*:?\s*/i.exec(line);
+      if (times) line = line.slice(times[0].length);
+      const steps = line.split(/\s*(?:[;|]|,(?=\s)|,$)\s*/).filter(Boolean).map(Program.step), repeat = times ? Number(times[1]) : 1;
+      if (!steps.length || steps.includes(null) || repeat < 1 || repeat > 200 || steps.length > 40) bad = i + 1;
+      else stages.push({ repeat, steps });
+    });
+    if (!bad && stages.reduce((n, s) => n + s.repeat * s.steps.length, 0) > 3000) bad = 1;
+    return { stages, bad };
+  },
+  step(s) {
+    const n = '(\\d+(?:[.,]\\d+)?)', m = new RegExp(`^${n}(?:\\s*(?:°\\s*C|C\\b|[@=/:])\\s*|\\s+)+(?:(\\d+):(\\d\\d)(?::(\\d\\d))?|${n}\\s*(s|sec|m|min|h|u|uur)?|(∞|inf|hold|oneindig|forever))(?=\\s|$)(.*)$`, 'i').exec(s);
+    if (!m) return null;
+    const v = (x) => Number(x.replace(',', '.')), step = { temp: v(m[1]) };
+    if (m[7]) step.time = Infinity;
+    else if (m[2]) step.time = m[4] ? m[2] * 3600 + m[3] * 60 + Number(m[4]) : m[2] * 60 + Number(m[3]);
+    else step.time = v(m[5]) * ({ m: 60, h: 3600, u: 3600 }[(m[6] ?? 's')[0].toLowerCase()] ?? 1);
+    let rest = m[8].trim();
+    while (rest) { // a change per cycle: -0.5/c for the temperature, +5s/c for the time, @3 for the first cycle that changes
+      const c = /^([+-]\d+(?:[.,]\d+)?)\s*(?:°?C|(s))?\s*\/\s*c(?:y[a-z]*)?(?:@(\d+))?\s*/i.exec(rest);
+      if (!c) return null;
+      step[c[2] ? 'incTime' : 'inc'] = v(c[1]);
+      if (c[3]) step.incFrom = Number(c[3]);
+      rest = rest.slice(c[0].length);
+    }
+    return step.temp <= 120 ? step : null;
+  },
+  time(s) {
+    if (s === Infinity) return '∞';
+    const r = Math.round(s), two = (n) => String(n).padStart(2, '0');
+    return r >= 3600 ? `${Math.floor(r / 3600)}:${two(Math.floor(r / 60) % 60)}:${two(r % 60)}` : `${Math.floor(r / 60)}:${two(r % 60)}`;
+  },
+  format(stages, lang) {
+    const n = (x) => { const s = String(Math.round(x * 100) / 100); return lang === 'nl' ? s.replace('.', ',') : s; }, sign = (x) => (x > 0 ? '+' : '') + n(x);
+    return stages.map((s) => (s.repeat > 1 ? `${s.repeat}x ` : '') + s.steps.map((p) => `${n(p.temp)} ${Program.time(p.time)}`
+      + (p.inc ? ` ${sign(p.inc)}/c${p.incFrom > 2 ? `@${p.incFrom}` : ''}` : '') + (p.incTime ? ` ${sign(p.incTime)}s/c${p.incFrom > 2 ? `@${p.incFrom}` : ''}` : '')).join(', ')).join('\n');
+  },
+  // Instruments can change the temperature from the first cycle on; here the second cycle is the first that changes.
+  tidy(stages) {
+    return stages.map((s) => ({ repeat: s.repeat, steps: s.steps.map((p) => {
+      const q = { ...p, from: undefined };
+      if (q.incFrom === 1) { q.temp += q.inc ?? 0; q.time += q.incTime ?? 0; delete q.incFrom; }
+      delete q.from;
+      return q;
+    }) }));
+  },
+  expand(stages) {
+    return stages.flatMap((s, i) => Array.from({ length: s.repeat }, (_, c) => s.steps.map((p, k) => {
+      const n = Math.max(0, c + 2 - (p.incFrom ?? 2));
+      return { stage: i + 1, cycle: c + 1, step: k + 1, temp: p.temp + n * (p.inc ?? 0), time: Math.max(0, p.time + n * (p.incTime ?? 0)) };
+    })).flat());
+  },
+};
+
+const Calc = {
+  BAND: 1,      // °C: a hold starts when the sample is this close, as in the logs of the instruments themselves
+  SETTLE: 5,    // s: the temperature of a hold is judged after this time
+  median(a) { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; },
+  mean: (a) => a.reduce((x, y) => x + y, 0) / a.length,
+  interval: (t) => Calc.median(t.slice(1).map((x, i) => x - t[i])),
+  lower(t, x) { let a = 0, b = t.length; while (a < b) { const m = (a + b) >> 1; if (t[m] < x) a = m + 1; else b = m; } return a; }, // first index with t >= x
+
+  // A longer pause between two readings than this is a gap in the log.
+  wide: (every) => Math.max(5, 5 * every),
+
+  // Finds where the temperature stands still, without knowing the programme.
+  findHolds(t, y) {
+    const n = t.length;
+    if (n < 3) return [];
+    const half = 1.5, wide = Calc.wide(Calc.interval(t)), hole = (i) => t[i] - t[i - 1] > wide, slope = new Float64Array(n);
+    for (let i = 0, a = 0, b = 0; i < n; i++) {
+      while (a < i && t[i] - t[a + 1] >= half) a++;
+      if (b < i) b = i;
+      while (b < n - 1 && t[b] - t[i] < half) b++;
+      const from = Math.min(a, Math.max(0, i - 1)), to = Math.max(b, Math.min(n - 1, i + 1));
+      slope[i] = (y[to] - y[from]) / (t[to] - t[from]);
+    }
+    const groups = [];
+    for (let i = 0; i < n; i++) {
+      if (Math.abs(slope[i]) > 0.15) continue;
+      const g = groups[groups.length - 1];
+      if (g && g.b === i - 1 && !hole(i) && Math.abs(y[i] - y[g.a]) < 0.8) g.b = i; else groups.push({ a: i, b: i });
+    }
+    const level = (g) => Calc.median(Array.from({ length: g.b - g.a + 1 }, (_, k) => y[g.a + k]));
+    const flat = [];
+    for (const g of groups) {
+      g.level = level(g);
+      const p = flat[flat.length - 1];
+      let same = p && Math.abs(p.level - g.level) < 0.6;
+      for (let i = p?.b ?? 0; same && i <= g.a; i++) if (Math.abs(y[i] - p.level) > Calc.BAND || (i > p.b && hole(i))) same = false;
+      if (same) { p.b = g.b; p.level = level(p); } else flat.push(g);
+    }
+    // A very short hold has no still part, only a turning point.
+    const turns = [];
+    let low = 0, high = 0, up = 0;
+    for (let i = 1; i < n; i++) {
+      if (y[i] > y[high]) high = i;
+      if (y[i] < y[low]) low = i;
+      if (up >= 0 && y[high] - y[i] >= 3) { if (up > 0 || high > 0) turns.push(high); up = -1; low = i; high = i; }
+      else if (up <= 0 && y[i] - y[low] >= 3) { if (up < 0 || low > 0) turns.push(low); up = 1; high = i; low = i; }
+    }
+    for (const i of turns) if (!flat.some((g) => (i >= g.a && i <= g.b) || (Math.abs(g.level - y[i]) < Calc.BAND && [Math.min(i, g.a), Math.max(i, g.b)].every((k) => Math.abs(y[k] - y[i]) < 2) && Math.min(Math.abs(t[i] - t[g.a]), Math.abs(t[i] - t[g.b])) < 5))) flat.push({ a: i, b: i, level: y[i] });
+    flat.sort((p, q) => p.a - q.a);
+    // Widen every hold to the moments at which the curve enters and leaves the band.
+    return flat.map((g, k) => {
+      const near = [flat[k - 1], flat[k + 1]].map((o) => (o ? Math.min(Calc.BAND, Math.abs(o.level - g.level) / 2) : Calc.BAND));
+      const edge = (i, dir, band) => {
+        while (i + dir >= 0 && i + dir < n && !hole(Math.max(i, i + dir)) && Math.abs(y[i + dir] - g.level) <= band) i += dir;
+        const o = i + dir;
+        if (o < 0 || o >= n || hole(Math.max(i, o))) return t[i];
+        const limit = g.level + Math.sign(y[o] - g.level) * band;
+        return t[i] + (t[o] - t[i]) * Math.min(1, Math.max(0, (limit - y[i]) / (y[o] - y[i])));
+      };
+      return { start: edge(g.a, -1, near[0]), end: edge(g.b, 1, Math.min(0.4, near[1])), target: g.level };
+    }).filter((h, k, all) => k === 0 || h.end > all[k - 1].end + 1e-9);
+  },
+
+  // Steps next to each other with the same temperature look like one hold in a curve.
+  merge(steps) {
+    const out = [];
+    for (const s of steps) {
+      const p = out[out.length - 1];
+      if (p && Math.abs(p.temp - s.temp) < 0.5) { p.time += s.time; p.parts.push(s); } else out.push({ ...s, parts: [s] });
+    }
+    return out;
+  },
+
+  // Puts the expected steps next to the measured holds, so that a skipped or extra step does not shift the rest.
+  // Before the first and after the last expected step, a hold only counts as extra if the programme has that temperature:
+  // the rest is waiting and cooling.
+  // holes: the moments of gaps in the log; steps that are not seen are looked for there first.
+  // Otherwise the last cycles count as the missing ones.
+  align(want, got, holes = []) {
+    const W = want.length, G = got.length, w = G + 1, cost = new Float64Array((W + 1) * w), from = new Uint8Array((W + 1) * w);
+    const price = (e, h) => {
+      const d = h.end - h.start, time = e.time === Infinity || !(e.time > 0) || !(d > 0) ? 0 : Math.max(0, Math.min(0.4, 0.12 * Math.abs(Math.log(d / e.time)) - 0.05));
+      return Math.max(0, Math.abs(h.target - e.temp) - 0.5) / 8 + time;
+    };
+    const gone = Array.from({ length: w }, (_, j) => (holes.some((x) => (j === 0 || x >= got[j - 1].start) && j < G && x < got[j].end) ? 0.9 : 1));
+    const known = got.map((h) => want.some((e) => Math.abs(e.temp - h.target) < 5));
+    for (let i = 1; i <= W; i++) { cost[i * w] = i * gone[0]; from[i * w] = 1; }
+    for (let j = 1; j <= G; j++) { cost[j] = cost[j - 1] + (known[j - 1] ? 1 : 0); from[j] = 2; }
+    for (let i = 1; i <= W; i++) for (let j = 1; j <= G; j++) {
+      const k = i * w + j, both = cost[k - w - 1] + price(want[i - 1], got[j - 1]), skip = cost[k - w] + gone[j], extra = cost[k - 1] + (i === W && !known[j - 1] ? 0 : 1);
+      if (skip <= both + 1e-9 && skip <= extra) { cost[k] = skip; from[k] = 1; } else if (both <= extra) { cost[k] = both; from[k] = 0; } else { cost[k] = extra; from[k] = 2; }
+    }
+    const rows = [];
+    let i = W, j = G;
+    while (i > 0 || j > 0) {
+      const f = from[i * w + j];
+      if (f === 0) rows.push({ want: want[--i], got: got[--j] }); else if (f === 1) rows.push({ want: want[--i], got: null });
+      else { j--; if (known[j] || (i > 0 && i < W)) rows.push({ want: null, got: got[j] }); }
+    }
+    return rows.reverse();
+  },
+
+  // run: { kind, t, temps (a list of zones or sensors per reading), lid, lidTarget, holds, completed, ended, events }
+  // limits: { temp, time, lid }; gives rows (one per step), issues and a verdict: ok, check or none
+  compare(run, stages, limits) {
+    const { t, temps } = run, y = temps.map(Calc.mean), exact = !!run.holds, every = Calc.interval(t);
+    const steps = Program.expand(stages), want = exact ? steps.map((s) => ({ ...s, parts: [s] })) : Calc.merge(steps);
+    const got = exact ? run.holds : Calc.findHolds(t, y), wide = Calc.wide(every), issues = [];
+    const holes = t.flatMap((x, i) => (i && x - t[i - 1] > wide ? [t[i - 1]] : [])), rows = Calc.align(want, got, holes);
+    const shortest = Math.min(...want.filter((s) => s.time > 0).map((s) => s.time)), coarse = !exact && every > shortest / 5;
+    if (!steps.length) return { rows: [], issues: [], verdict: 'none', stages: [] };
+    let before = null;
+    for (const r of rows) {
+      const { want: e, got: h } = r;
+      r.bad = [];
+      if (h) {
+        r.start = h.start; r.end = h.end; r.time = h.end - h.start;
+        const aim = e?.temp ?? h.target, base = h.targets ? Calc.mean(h.targets) : 0, short = r.time <= Calc.SETTLE + every;
+        const at = (z, x) => x - (h.targets ? h.targets[z] - base : 0) - aim; // a gradient is meant to differ per zone
+        const worst = (i) => temps[i].reduce((m, x, z) => (Number.isFinite(x) && Math.abs(at(z, x)) > Math.abs(m) ? at(z, x) : m), 0);
+        let a = Calc.lower(t, short ? h.start - 1e-6 : h.start + Calc.SETTLE), b = Calc.lower(t, h.end - (exact ? 0.05 : Math.min(1.5, r.time / 4)));
+        if (b <= a) { a = Calc.lower(t, (h.start + h.end) / 2); if (a >= t.length || (a > 0 && (h.start + h.end) / 2 - t[a - 1] < t[a] - (h.start + h.end) / 2)) a--; b = a + 1; }
+        const off = Array.from({ length: b - a }, (_, k) => worst(a + k));
+        r.temp = Calc.mean(y.slice(a, b));
+        // a short hold has no time to settle: it only has to come within the band
+        r.off = short ? off.reduce((m, x) => (Math.abs(x) < Math.abs(m) ? x : m)) : off.reduce((m, x) => (Math.abs(x) > Math.abs(m) ? x : m));
+        r.short = short;
+        r.hole = holes.some((x) => x > h.start - wide && x < h.end + 0.001); // part of this hold was not logged
+        const vague = !exact && e && every > e.time / 5;
+        if (e && !vague) {
+          if (Math.abs(r.off) > (short ? Math.max(Calc.BAND, limits.temp) : limits.temp) + 1e-6) r.bad.push('temp');
+          if (e.time !== Infinity && !r.hole) { r.late = r.time - e.time; if (r.late < -limits.time) r.bad.push('short'); else if (r.late > limits.time) r.bad.push('long'); }
+        }
+        if (before && Math.abs(aim - before.aim) >= 5) r.ramp = Calc.ramp(t, y, before.end, h.start, before.temp, r.temp);
+        before = { end: h.end, aim, temp: r.temp };
+      } else r.bad.push('missing');
+    }
+    const last = rows.findLast((r) => r.got), first = rows.find((r) => r.got);
+    if (last && run.open && last.bad.includes('short')) last.bad = ['cut']; // the log stops halfway
+
+    // Whole cycles that are missing are one finding; steps that are missing apart from that are counted per step.
+    const done = stages.map((s, i) => ({ stage: i + 1, repeat: s.repeat, done: Math.min(...s.steps.map((_, k) => rows.filter((r) => r.got && r.want?.parts.some((p) => p.stage === i + 1 && p.step === k + 1)).length)) }));
+    for (const d of done) if (d.repeat > 1 && d.done < d.repeat) issues.push({ kind: 'cycles', level: 'bad', ...d, of: d.repeat, at: rows.find((r) => !r.got && r.want.stage === d.stage) && (rows[rows.findIndex((r) => !r.got && r.want.stage === d.stage) - 1]?.end ?? null) });
+
+    // one line per kind of problem and step, not one per cycle
+    const groups = new Map();
+    for (const r of rows) for (const kind of r.want ? r.bad : ['extra']) {
+      const key = kind === 'extra' ? 'extra' : `${kind}/${r.want.stage}/${r.want.step}`;
+      if (!groups.has(key)) groups.set(key, { kind, level: 'bad', stage: r.want?.stage, step: r.want?.step, rows: [] });
+      groups.get(key).rows.push(r);
+    }
+    for (const g of groups.values()) {
+      if (g.kind === 'missing' && stages[g.stage - 1].repeat > 1) {
+        const d = done[g.stage - 1], extra = g.rows.length - (d.repeat - d.done);
+        if (extra <= 0) continue;
+        g.count = extra;
+      }
+      const size = (r) => Math.abs(g.kind === 'temp' ? r.off : r.late ?? 0);
+      g.worst = g.rows.reduce((m, r) => (size(r) > size(m) ? r : m));
+      g.of = rows.filter((r) => r.want?.stage === g.stage && r.want?.step === g.step).length;
+      g.at = g.worst.start ?? null;
+      issues.push(g);
+    }
+    if (run.kind === 'instrument' && !run.completed) issues.push({ kind: 'stopped', level: 'bad', at: t[t.length - 1] });
+    for (const e of run.events ?? []) issues.push({ kind: 'event', level: 'note', at: e.at, text: e.text });
+
+    if (first && last) {
+      const a = Calc.lower(t, first.start), b = Calc.lower(t, last.end), gaps = [];
+      for (let i = a + 1; i < Math.min(b + 1, t.length); i++) if (t[i] - t[i - 1] > wide) gaps.push(i);
+      if (gaps.length) { const i = gaps.reduce((m, k) => (t[k] - t[k - 1] > t[m] - t[m - 1] ? k : m)); issues.push({ kind: 'gap', level: 'bad', at: t[i - 1], count: gaps.length, size: t[i] - t[i - 1] }); }
+      if (run.lid && run.lidTarget) {
+        let low = -1, seen = 0;
+        for (let i = a; i < b; i++) if (run.lid[i] !== null && Math.abs(run.lid[i] - run.lidTarget) > limits.lid) { seen++; if (low < 0 || Math.abs(run.lid[i] - run.lidTarget) > Math.abs(run.lid[low] - run.lidTarget)) low = i; }
+        if (low >= 0) issues.push({ kind: 'lid', level: 'bad', at: t[low], temp: run.lid[low], seconds: seen * every });
+      }
+    }
+    // the same ramp in other cycles is the comparison: a block that gets slower shows up here
+    if (!coarse) for (const [i, s] of stages.entries()) for (let k = 1; k <= s.steps.length; k++) {
+      const list = rows.filter((r) => r.want?.stage === i + 1 && r.want.step === k && r.ramp && r.want.cycle > 1), usual = Calc.median(list.map((r) => Math.abs(r.ramp)));
+      const slow = list.filter((r) => Math.abs(r.ramp) < 0.75 * usual);
+      if (list.length >= 5 && slow.length) { const worst = slow.reduce((m, r) => (Math.abs(r.ramp) < Math.abs(m.ramp) ? r : m)); issues.push({ kind: 'slow', level: 'note', stage: i + 1, step: k, rows: slow, worst, usual, at: worst.start, of: list.length }); }
+    }
+    if (coarse) issues.unshift({ kind: 'coarse', level: 'limit', every, shortest, at: null });
+    const merged = !exact && want.some((s) => s.parts.length > 1);
+    const matched = rows.filter((r) => r.want && r.got).length;
+    if (matched < want.length / 4) issues.unshift({ kind: 'other', level: 'bad', at: null });
+    const verdict = issues.some((i) => i.level === 'limit') ? 'none' : issues.some((i) => i.level === 'bad') ? 'check' : 'ok';
+    return { rows, issues, verdict, stages: done, merged, matched, wanted: want.length, every, from: first?.start ?? 0, to: last?.end ?? t[t.length - 1], y };
+  },
+  // °C per second over the middle 80% of a ramp
+  ramp(t, y, from, to, a, b) {
+    const cross = (level) => {
+      for (let i = Math.max(1, Calc.lower(t, from)); i < t.length && t[i - 1] <= to + 2; i++) if ((y[i - 1] - level) * (y[i] - level) <= 0 && y[i] !== y[i - 1]) return t[i - 1] + (t[i] - t[i - 1]) * (level - y[i - 1]) / (y[i] - y[i - 1]);
+      return null;
+    };
+    const p = cross(a + 0.1 * (b - a)), q = cross(a + 0.9 * (b - a));
+    return p !== null && q !== null && q > p ? 0.8 * (b - a) / (q - p) : null;
+  },
+};
+Object.assign(globalThis, { Program, Calc });
+</script>
+<script>
+'use strict';
+// An invented log of a run that did not follow its programme, for the example button and the tests.
+const Example = {
+  name: 'pcr-log-24.csv',
+  program: '95 3:00\n30x 95 0:15, 58 0:20, 72 0:30\n72 5:00\n4 ∞',
+  lid: 105,
+  // faults: { warm: {cycle: °C}, slow: [cycles], short: {cycle: s}, lid: [from, to] in cycles, skip: [cycles], stop: cycle, gap: cycle }
+  make(faults = {}, every = 1) {
+    let seed = 7, T = 24.5, at = 0, lid = 104.8, next = 0;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = [];
+    const tick = (aim, rate, cold) => {
+      at += 0.1;
+      const d = aim - T;
+      T += Math.abs(d) > 1 ? Math.sign(d) * rate * 0.1 : d * 0.07; // the last degree goes slower
+      lid += ((cold ? 96.5 : 105) - lid) * 0.004;
+      if (at >= next) { next += every; out.push([at, T + (random() - 0.5) * 0.12, lid + (random() - 0.5) * 0.3]); }
+    };
+    const hold = (aim, time, rate = 3, cold = false) => {
+      while (Math.abs(aim - T) > 1) tick(aim, rate, cold);
+      for (const end = at + time; at < end;) tick(aim, rate, cold);
+    };
+    const done = () => out;
+    hold(95, 180);
+    for (let c = 1; c <= 30; c++) {
+      if (faults.skip?.includes(c)) continue;
+      const cold = faults.lid && c >= faults.lid[0] && c <= faults.lid[1], rate = faults.slow?.includes(c) ? 1.1 : 3;
+      hold(95, 15, 3, cold);
+      hold(58 + (faults.warm?.[c] ?? 0), 20 - (faults.short?.[c] ?? 0), rate, cold);
+      hold(72, 30, 3, cold);
+      if (faults.gap === c) next = at + 240;
+      if (faults.stop === c) return done();
+    }
+    hold(72, 300);
+    hold(4, 120);
+    return done();
+  },
+  csv(rows) {
+    const p = (n) => String(Math.floor(n)).padStart(2, '0');
+    return ['PCR log;;', 'Time;Sample temperature (°C);Lid temperature (°C)', ...rows.map(([t, a, b]) => `${p(t / 3600)}:${p((t / 60) % 60)}:${p(t % 60)};${a.toFixed(1)};${b.toFixed(1)}`)].join('\r\n') + '\r\n';
+  },
+  get text() { return Example.csv(Example.make({ warm: { 18: 2.6, 19: 3.1, 20: 1.4 }, short: { 24: 9 }, slow: [11], lid: [17, 21] })); },
+};
+globalThis.Example = Example;
+</script>
+<script>
+'use strict';
+globalThis.TEXT = {
+  nl: {
+    app: 'PCR Logboek', choose: 'Open een logbestand', startTitle: 'Heeft de PCR-machine gedaan wat je hebt ingesteld?',
+    startText: 'Sleep het logbestand van een run in dit venster. Je ziet per cyclus en per stap of de temperatuur en de tijd klopten met het programma.',
+    formats: ['.eds of messages.log van QuantStudio, StepOne of ViiA 7: het programma staat er al in.', 'CSV of tekst met een kolom tijd en een kolom temperatuur, van een andere machine of een losse temperatuurlogger: je typt het programma erbij.'],
+    example: 'Open het voorbeeld', privacy: 'Je bestanden blijven op je eigen computer.',
+    opened: '{name} is geopend.', noReadings: 'In {name} staat geen temperatuurlog. Niet elk .eds-bestand heeft er een.', noTable: 'In {name} is geen kolom tijd met een kolom temperatuur gevonden.', bad: '{name} kan niet worden gelezen. Het bestand is beschadigd of heeft een ander formaat.',
+    dropped: '{n} regels overgeslagen, omdat de tijd daar niet verder liep.',
+    save: 'Tabel opslaan', print: 'Afdrukken of pdf', outFile: 'pcr-log-controle.csv',
+    v_ok: 'De run volgde het programma', v_check: 'De run week af van het programma', v_none: 'Niet goed te beoordelen', v_empty: 'Vul het programma in om te vergelijken',
+    fCycles: 'Cycli', fTime: 'Duur', fOff: 'Grootste afwijking', fLid: 'Deksel', fStart: 'Begin', fMachine: 'Machine', fEvery: 'Meting elke', ofCycles: '{done} van {repeat}', toC: '{lo} tot {hi} °C',
+    chartTitle: 'Temperatuur tijdens de run', chartLabel: 'Grafiek van de temperatuur van {a} tot {b}. Met de pijltjestoetsen verschuif je, met plus en min zoom je. De tabel onderaan bevat dezelfde gegevens.',
+    earlier: 'Eerder', further: 'Later', nearer: 'Inzoomen', wider: 'Uitzoomen', whole: 'Hele run', lSample: 'Monster', lSensor: 'Gemeten', lProgram: 'Programma met grens', lLid: 'Deksel', lBad: 'Afwijking',
+    readout: '{time}: {temp} °C', readoutLid: ', deksel {lid} °C', readoutStep: ', fase {stage}, cyclus {cycle}, stap {step} ({want} °C)', readoutHint: 'Wijs een punt in de grafiek aan, of klik op een afwijking of een vakje.',
+    issuesTitle: 'Bevindingen', noIssues: 'Alle {n} stappen vielen binnen de grenzen.', noProgram: 'Er is nog geen programma om mee te vergelijken.',
+    where: 'Fase {stage}, stap {step} ({temp} °C)', cycleList: 'cyclus {list}',
+    i_temp: '{where}: temperatuur buiten de grens, {n} van {of} keer. Ergst: {off} °C bij {cycle}.', i_short: '{where}: te kort, {n} van {of} keer. Ergst: {time} in plaats van {want} bij {cycle}.', i_long: '{where}: te lang, {n} van {of} keer. Ergst: {time} in plaats van {want} bij {cycle}.',
+    i_cut: '{where}: het log stopt tijdens deze stap.', i_missing: '{where}: {n} keer niet gevonden in het log.', i_cycles: 'Fase {stage}: {done} van de {of} cycli gevonden.', i_extra: '{n} keer een stap die niet in het programma staat, de eerste bij {temp} °C.',
+    i_stopped: 'De machine heeft het programma niet als voltooid gemeld.', i_event: 'Melding van de machine: {text}', i_gap: '{n} keer geen metingen, de langste keer {size}.', i_lid: 'Deksel buiten de grens, ongeveer {size} in totaal. Ergst: {temp} °C.',
+    i_slow: '{where}: in {n} van {of} cycli ging het opwarmen of afkoelen naar deze stap trager dan normaal. Traagst: {ramp} °C/s, normaal {usual} °C/s.',
+    i_coarse: 'Er is maar één meting per {every} s, terwijl de kortste stap {shortest} s duurt. Korte stappen zijn zo niet te beoordelen.', i_other: 'Minder dan een kwart van het programma is teruggevonden. Klopt het programma bij dit log?',
+    levelNote: 'Ter info', mapTitle: 'Fase {stage}: {repeat} cycli', mapStep: 'stap {step}', cell: 'Cyclus {cycle}, stap {step}: {what}',
+    mapLegend: 'Vakjes: ▲ te warm, ▼ te koud, − te kort, + te lang, × niet gevonden, leeg is goed.',
+    n_ok: 'goed', n_temp: 'temperatuur', n_short: 'te kort', n_long: 'te lang', n_missing: 'niet gevonden', n_cut: 'afgebroken', n_extra: 'niet in programma', n_hole: 'deels niet gemeten',
+    programTitle: 'Programma', programFile: 'Uit het logbestand. Je kunt het vervangen door je eigen protocol.', programTyped: 'Typ het programma van deze run.', programKept: 'Overgenomen van de vorige keer. Controleer of het bij dit log hoort.', programMine: 'Door jou aangepast.', programExample: 'Hoort bij het voorbeeld.',
+    programBad: 'Regel {n} is niet te lezen.', programHelp: 'Eén fase per regel, tijd in minuten:seconden. Bijvoorbeeld: 40x 95 0:15, 60 1:00. Voor touchdown: 65 0:30 -0,5/c. Voor bewaren: 4 ∞.', programReset: 'Terug naar het logbestand',
+    limitsLegend: 'Grenzen', tolTemp: 'Temperatuur, ± °C', tolTime: 'Tijd, ± s', lidTarget: 'Deksel ingesteld op, °C', tolLid: 'Deksel, ± °C',
+    columnsLegend: 'Kolommen in het bestand', colTime: 'Tijd', colUnit: 'Eenheid van de tijd', colTemp: 'Temperatuur', colLid: 'Deksel', fahrenheit: 'Fahrenheit', allColumns: 'Alle ({n})', noColumn: 'Geen', unnamed: 'Kolom {n}', u_ms: 'milliseconden', u_s: 'seconden', u_min: 'minuten', u_h: 'uren',
+    allSteps: 'Alle stappen in een tabel', hStage: 'Fase', hCycle: 'Cyclus', hStep: 'Stap', hAt: 'Begin', hWant: 'Ingesteld °C', hGot: 'Gemeten °C', hOff: 'Grootste verschil', hWantTime: 'Ingesteld', hTime: 'Gemeten', hRamp: '°C/s ernaartoe', hNote: 'Oordeel',
+    methodTitle: 'Zo wordt vergeleken',
+    method: ['Bij .eds en messages.log staan begin en eind van elke stap in het log. Bij een tabel zoekt het programma zelf waar de temperatuur stilstaat.', 'Een stap begint als het monster binnen 1 °C van de ingestelde temperatuur is. Zo doen de machines in de testbestanden het ook.', 'De temperatuur telt vanaf 5 seconden na het begin. Een stap van 5 seconden of korter hoeft alleen binnen 1 °C te komen.', 'Bij meer zones of sensoren telt de zone die het verst afwijkt.', 'Opeenvolgende stappen met dezelfde temperatuur tellen bij een tabel als één stap.'],
+    limits: ['Een log bevat wat de machine zelf meet of berekent. Een machine die verkeerd meet, merk je zo niet op. Daarvoor is een controle met een losse, gekalibreerde temperatuurmeter nodig.', 'De standaardgrenzen (0,5 °C, 1 s voor de log van de machine, 5 s voor een tabel en 3 °C voor het deksel) zijn een keuze van dit programma en geen norm. Neem de grenzen uit je eigen protocol of handleiding.', 'Een goede uitslag zegt niets over het PCR-product: alleen over temperatuur en tijd.', 'Ontbreken er cycli, dan worden de laatste als ontbrekend getoond. Het log zegt niet welke het waren.', 'Bestanden van Bio-Rad (.pcrd) worden niet gelezen.'],
+  },
+  en: {
+    app: 'Thermal cycler log reader', choose: 'Open a log file', startTitle: 'Did the thermal cycler do what you set?',
+    startText: 'Drag the log file of a run into this window. For every cycle and every step you see whether the temperature and the time matched the programme.',
+    formats: ['.eds or messages.log from QuantStudio, StepOne or ViiA 7: the programme is already in it.', 'CSV or text with a time column and a temperature column, from another machine or a separate temperature logger: you type the programme.'],
+    example: 'Open the example', privacy: 'Your files stay on your own computer.',
+    opened: '{name} is open.', noReadings: '{name} has no temperature log. Not every .eds file has one.', noTable: 'No time column with a temperature column was found in {name}.', bad: '{name} cannot be read. The file is damaged or has another format.',
+    dropped: '{n} lines skipped, because the time did not move forward there.',
+    save: 'Save table', print: 'Print or PDF', outFile: 'pcr-log-check.csv',
+    v_ok: 'The run followed the programme', v_check: 'The run deviated from the programme', v_none: 'Cannot be judged well', v_empty: 'Enter the programme to compare',
+    fCycles: 'Cycles', fTime: 'Duration', fOff: 'Largest deviation', fLid: 'Lid', fStart: 'Start', fMachine: 'Machine', fEvery: 'Reading every', ofCycles: '{done} of {repeat}', toC: '{lo} to {hi} °C',
+    chartTitle: 'Temperature during the run', chartLabel: 'Graph of the temperature from {a} to {b}. The arrow keys move it, plus and minus zoom. The table at the bottom holds the same data.',
+    earlier: 'Earlier', further: 'Later', nearer: 'Zoom in', wider: 'Zoom out', whole: 'Whole run', lSample: 'Sample', lSensor: 'Measured', lProgram: 'Programme with limit', lLid: 'Lid', lBad: 'Deviation',
+    readout: '{time}: {temp} °C', readoutLid: ', lid {lid} °C', readoutStep: ', stage {stage}, cycle {cycle}, step {step} ({want} °C)', readoutHint: 'Point at the graph, or click a finding or a cell.',
+    issuesTitle: 'Findings', noIssues: 'All {n} steps were within the limits.', noProgram: 'There is no programme to compare with yet.',
+    where: 'Stage {stage}, step {step} ({temp} °C)', cycleList: 'cycle {list}',
+    i_temp: '{where}: temperature outside the limit, {n} of {of} times. Worst: {off} °C at {cycle}.', i_short: '{where}: too short, {n} of {of} times. Worst: {time} instead of {want} at {cycle}.', i_long: '{where}: too long, {n} of {of} times. Worst: {time} instead of {want} at {cycle}.',
+    i_cut: '{where}: the log stops during this step.', i_missing: '{where}: not found in the log {n} times.', i_cycles: 'Stage {stage}: {done} of the {of} cycles found.', i_extra: '{n} times a step that is not in the programme, the first at {temp} °C.',
+    i_stopped: 'The machine did not report the programme as completed.', i_event: 'Message from the machine: {text}', i_gap: 'No readings {n} times, the longest for {size}.', i_lid: 'Lid outside the limit, about {size} in total. Worst: {temp} °C.',
+    i_slow: '{where}: in {n} of {of} cycles, heating or cooling to this step was slower than usual. Slowest: {ramp} °C/s, usually {usual} °C/s.',
+    i_coarse: 'There is only one reading every {every} s, while the shortest step takes {shortest} s. Short steps cannot be judged this way.', i_other: 'Less than a quarter of the programme was found. Does the programme belong to this log?',
+    levelNote: 'For information', mapTitle: 'Stage {stage}: {repeat} cycles', mapStep: 'step {step}', cell: 'Cycle {cycle}, step {step}: {what}',
+    mapLegend: 'Cells: ▲ too warm, ▼ too cold, − too short, + too long, × not found, empty is good.',
+    n_ok: 'good', n_temp: 'temperature', n_short: 'too short', n_long: 'too long', n_missing: 'not found', n_cut: 'cut off', n_extra: 'not in programme', n_hole: 'partly not measured',
+    programTitle: 'Programme', programFile: 'From the log file. You can replace it with your own protocol.', programTyped: 'Type the programme of this run.', programKept: 'Kept from last time. Check that it belongs to this log.', programMine: 'Changed by you.', programExample: 'Belongs to the example.',
+    programBad: 'Line {n} cannot be read.', programHelp: 'One stage per line, time in minutes:seconds. For example: 40x 95 0:15, 60 1:00. For touchdown: 65 0:30 -0.5/c. For storage: 4 ∞.', programReset: 'Back to the log file',
+    limitsLegend: 'Limits', tolTemp: 'Temperature, ± °C', tolTime: 'Time, ± s', lidTarget: 'Lid set to, °C', tolLid: 'Lid, ± °C',
+    columnsLegend: 'Columns in the file', colTime: 'Time', colUnit: 'Unit of the time', colTemp: 'Temperature', colLid: 'Lid', fahrenheit: 'Fahrenheit', allColumns: 'All ({n})', noColumn: 'None', unnamed: 'Column {n}', u_ms: 'milliseconds', u_s: 'seconds', u_min: 'minutes', u_h: 'hours',
+    allSteps: 'All steps in a table', hStage: 'Stage', hCycle: 'Cycle', hStep: 'Step', hAt: 'Start', hWant: 'Set °C', hGot: 'Measured °C', hOff: 'Largest difference', hWantTime: 'Set', hTime: 'Measured', hRamp: '°C/s towards it', hNote: 'Judgement',
+    methodTitle: 'How the comparison works',
+    method: ['In .eds and messages.log, the log itself holds the start and end of every step. In a table, the program looks for the places where the temperature stands still.', 'A step starts when the sample is within 1 °C of the set temperature. The machines in the test files do the same.', 'The temperature counts from 5 seconds after the start. A step of 5 seconds or shorter only has to come within 1 °C.', 'With several zones or sensors, the zone that is furthest off counts.', 'In a table, steps in a row with the same temperature count as one step.'],
+    limits: ['A log holds what the machine itself measures or calculates. It does not show a machine that measures wrongly. That takes a check with a separate, calibrated thermometer.', 'The default limits (0.5 °C, 1 s for the log of the machine, 5 s for a table and 3 °C for the lid) are a choice of this program and not a standard. Use the limits from your own protocol or manual.', 'A good result says nothing about the PCR product: only about temperature and time.', 'If cycles are missing, the last ones are shown as missing. The log does not say which ones they were.', 'Bio-Rad files (.pcrd) cannot be read.'],
+  },
+};
+</script>
+<script>
+'use strict';
+// Draws the run as a strip of recorder paper: the programme as a band, the measured temperature as the pen.
+const Chart = {
+  tag(name, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; },
+  // round steps for a time axis, in seconds
+  gap(span, room) { return [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400].find((s) => span / s <= room) ?? 28800; },
+  // Many readings per pixel: keep the lowest and highest of each, so that no peak disappears.
+  line(t, v, from, to, x, y, wide) {
+    const a = Math.max(0, Calc.lower(t, from) - 1), b = Math.min(t.length - 1, Calc.lower(t, to) + 1);
+    let d = '', pen = false, k = a;
+    const put = (i) => { d += `${pen ? 'L' : 'M'}${x(t[i]).toFixed(1)} ${y(v(i)).toFixed(1)}`; pen = true; };
+    while (k <= b) {
+      const px = Math.floor(x(t[k]) * 2);
+      let lo = -1, hi = -1;
+      const first = k;
+      for (; k <= b && Math.floor(x(t[k]) * 2) === px && (k === first || t[k] - t[k - 1] <= wide); k++) {
+        const n = v(k);
+        if (!Number.isFinite(n)) continue;
+        if (lo < 0 || n < v(lo)) lo = k;
+        if (hi < 0 || n > v(hi)) hi = k;
+      }
+      if (lo >= 0) { put(Math.min(lo, hi)); if (lo !== hi) put(Math.max(lo, hi)); }
+      if (k <= b && t[k] - t[k - 1] > wide) pen = false; // a gap in the log stays a gap in the line
+    }
+    return d;
+  },
+  draw(box, run, cmp, view, limits, number) {
+    const W = Math.max(300, box.clientWidth), H = W < 600 ? 300 : 400, L = 40, R = 12, T = 30, B = 46, { tag } = Chart, wide = Calc.wide(Calc.interval(run.t));
+    const mean = run.means ??= run.temps.map(Calc.mean), i0 = Calc.lower(run.t, view.from), i1 = Math.min(run.t.length, Calc.lower(run.t, view.to) + 1);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = i0; i < i1; i++) { lo = Math.min(lo, mean[i]); hi = Math.max(hi, mean[i]); }
+    for (const r of cmp.rows) if (r.want && r.got && r.end >= view.from && r.start <= view.to) { lo = Math.min(lo, r.want.temp); hi = Math.max(hi, r.want.temp); }
+    if (run.lid) for (let i = i0; i < i1; i++) if (run.lid[i] !== null) { hi = Math.max(hi, run.lid[i]); lo = Math.min(lo, run.lid[i]); }
+    if (!(hi > lo)) { lo = (Number.isFinite(lo) ? lo : 50) - 5; hi = lo + 10; }
+    const pad = Math.max(1, (hi - lo) * 0.05);
+    lo -= pad; hi += pad;
+    const x = (t) => L + (t - view.from) / (view.to - view.from) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B), clip = (v) => Math.min(W - R, Math.max(L, v));
+    const svg = tag('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, 'aria-hidden': 'true' });
+    svg.append(tag('clipPath', { id: 'inside' }, tag('rect', { x: L, y: T, width: W - L - R, height: H - T - B })), tag('rect', { class: 'sheet', x: 0, y: 0, width: W, height: H }));
+    for (let h = 9; h < W; h += 22) for (const at of [9, H - 9]) svg.append(tag('circle', { class: 'hole', cx: h, cy: at, r: 4 })); // the holes that carry the paper
+    const step = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= 9) ?? 50;
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) svg.append(tag('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }), tag('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, number(Math.round(v * 10) / 10)));
+    const every = Chart.gap(view.to - view.from, Math.max(3, (W - L) / 85));
+    for (let v = Math.ceil(view.from / every) * every; v <= view.to; v += every) svg.append(tag('line', { class: 'grid', x1: x(v), x2: x(v), y1: T, y2: H - B }), tag('text', { x: Math.min(x(v), W - R - 16), y: H - B + 17, 'text-anchor': 'middle' }, Program.time(v)));
+    for (const r of cmp.rows) {
+      if (!r.got || r.end < view.from || r.start > view.to) continue;
+      const a = clip(x(r.start)), w = Math.max(1.5, clip(x(r.end)) - a);
+      if (r.bad.length || !r.want) svg.append(tag('rect', { class: 'fault', x: a, y: T, width: w, height: H - T - B }), tag('path', { class: 'mark', d: `M${a + w / 2 - 5} ${T - 1}h10l-5 8z` }));
+      if (r.want) { const t = Math.max(3, y(r.want.temp - limits.temp) - y(r.want.temp + limits.temp)); svg.append(tag('rect', { class: 'plan', x: a, y: y(r.want.temp) - t / 2, width: w, height: t })); }
+    }
+    if (run.lid) svg.append(tag('path', { class: 'lid', 'clip-path': 'url(#inside)', d: Chart.line(run.t, (i) => run.lid[i] ?? NaN, view.from, view.to, x, y, wide) }));
+    svg.append(tag('path', { class: 'pen', 'clip-path': 'url(#inside)', d: Chart.line(run.t, (i) => mean[i], view.from, view.to, x, y, wide) }));
+    const hair = tag('line', { class: 'hair', x1: -9, x2: -9, y1: T, y2: H - B });
+    svg.append(hair);
+    box.replaceChildren(svg);
+    return { hair, x, time: (px) => view.from + (px - L) / (W - L - R) * (view.to - view.from), left: L, right: W - R };
+  },
+};
+</script>
+<script>
+'use strict';
+// The screen. log.js reads the file, calc.js compares, chart.js draws.
+let file = null;     // { name, run, table, choice, source }
+let cmp = null, view = null, drawn = null, message = null, picked = null;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const defaults = () => ({ temp: 0.5, time: file?.table ? 5 : 1, lid: 3 });
+let limits = defaults();
+const signed = (n, d = 1) => (n > 0 ? '+' : n < 0 ? '−' : '') + num(Math.abs(n), d);
+const secs = (s) => (s < 120 ? `${num(s, s < 20 ? 1 : 0)} s` : `${Program.time(s)} min`);
+
+// ---------- opening ----------
+function show(name, run, extra = {}) {
+  file = { name, run, ...extra };
+  limits = defaults();
+  $('program').value = run.method.length ? Program.format(Program.tidy(run.method), lang) : extra.program ?? recall('program', '');
+  file.source = run.method.length ? 'programFile' : extra.program ? 'programExample' : $('program').value ? 'programKept' : 'programTyped';
+  if (extra.lid) run.lidTarget = extra.lid;
+  message = ['opened', { name }];
+  compare(true);
+}
+async function open(f) {
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) return show(f.name, await Log.readEds(bytes));
+    const text = await readText(f);
+    if (Log.isMessages(text)) return show(f.name, Log.parseMessages(text));
+    openTable(f.name, text);
+  } catch (e) {
+    message = [['noReadings', 'noTable'].includes(e.message) ? e.message : 'bad', { name: f.name }];
+    file = cmp = null;
+    render();
+  }
+}
+function openTable(name, text, extra) {
+  const table = Log.parseTable(text), choice = { ...table.guess };
+  show(name, Log.fromTable(table, choice), { table, choice, ...extra });
+}
+// reset: also show the whole run again
+function compare(reset) {
+  const { stages, bad } = Program.parse($('program').value);
+  file.bad = bad;
+  cmp = Calc.compare(file.run, bad ? [] : stages, limits);
+  file.stages = bad ? [] : stages;
+  if (reset) { view = whole(); picked = null; }
+  render();
+}
+
+// ---------- the result ----------
+const cycleOf = (r) => { const s = file.stages[r.want.stage - 1]; return s.repeat > 1 ? t('cycleList', { list: r.want.cycle }) : t('where', { stage: r.want.stage, step: r.want.step, temp: num(r.want.temp, 1) }).toLowerCase(); };
+function sentence(i) {
+  const v = { n: i.count ?? i.rows?.length, of: i.of };
+  if (i.stage && i.step) v.where = t('where', { stage: i.stage, step: i.step, temp: num(i.rows[0].want.temp, 1) + (i.rows[0].want.parts?.length > 1 ? ' …' : '') });
+  if (i.worst?.want) { v.cycle = cycleOf(i.worst); v.off = signed(i.worst.off ?? 0); v.time = secs(i.worst.time ?? 0); v.want = secs(i.worst.want.time); }
+  if (i.kind === 'extra') v.temp = num(i.rows[0].got.target, 1);
+  if (i.kind === 'cycles') Object.assign(v, { stage: i.stage, done: i.done });
+  if (i.kind === 'event') v.text = i.text;
+  if (i.kind === 'gap') { v.n = i.count; v.size = secs(i.size); }
+  if (i.kind === 'lid') { v.size = secs(i.seconds); v.temp = num(i.temp, 1); }
+  if (i.kind === 'slow') { v.ramp = num(Math.abs(i.worst.ramp), 1); v.usual = num(i.usual, 1); }
+  if (i.kind === 'coarse') { v.every = num(i.every, 1); v.shortest = num(i.shortest, 0); }
+  return t('i_' + i.kind, v);
+}
+function facts() {
+  const { run } = file, out = [], cycles = cmp.stages.filter((s) => s.repeat > 1), judged = cmp.rows.filter((r) => r.want && r.got && !r.short && r.off !== undefined);
+  if (cycles.length) out.push(['fCycles', cycles.map((s) => t('ofCycles', s)).join(' + ')]);
+  if (judged.length) out.push(['fOff', `${signed(judged.reduce((m, r) => (Math.abs(r.off) > Math.abs(m) ? r.off : m), 0))} °C`]);
+  const [a, b] = cmp.rows.length ? [cmp.from, cmp.to] : [0, run.t[run.t.length - 1]];
+  out.push(['fTime', Program.time(b - a)]);
+  if (run.lid) {
+    let lo = Infinity, hi = -Infinity;
+    run.lid.forEach((x, i) => { if (x !== null && run.t[i] >= a && run.t[i] <= b) { lo = Math.min(lo, x); hi = Math.max(hi, x); } });
+    if (hi >= lo) out.push(['fLid', t('toC', { lo: num(lo, 1), hi: num(hi, 1) })]);
+  }
+  out.push(['fEvery', `${num(Calc.interval(run.t), 1)} s`]);
+  // the instrument writes seconds since 1970; a table holds the time of the day, without a time zone
+  if (run.clock) out.push(['fStart', new Date(run.clock).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', ...(run.kind === 'table' && { timeZone: 'UTC' }) })]);
+  if (run.instrument) out.push(['fMachine', run.instrument.replace('_', '/')]);
+  return out;
+}
+const what = (r) => { const list = [...(r.want ? r.bad : ['extra']), ...(r.hole ? ['hole'] : [])]; return list.length ? list.map((k) => t('n_' + k) + (k === 'temp' ? ` ${signed(r.off)} °C` : '')).join(', ') : t('n_ok'); };
+const sign = (r) => (r.bad.includes('missing') ? '×' : r.bad.includes('temp') ? (r.off > 0 ? '▲' : '▼') : r.bad.includes('short') || r.bad.includes('cut') ? '−' : r.bad.includes('long') ? '+' : '');
+
+function maps() {
+  const out = [];
+  for (const [i, s] of file.stages.entries()) {
+    if (s.repeat < 2) continue;
+    const grid = el('div', { className: 'map' });
+    grid.style.setProperty('--n', s.repeat);
+    for (let k = 1; k <= s.steps.length; k++) {
+      const cells = cmp.rows.filter((r) => r.want?.parts.some((p) => p.stage === i + 1 && p.step === k)).map((r) => {
+        const p = r.want.parts.find((q) => q.stage === i + 1 && q.step === k), text = t('cell', { cycle: p.cycle, step: k, what: what(r) });
+        const b = el('button', { type: 'button', className: r.bad.length ? 'cell off' : 'cell', title: text, ariaLabel: text, onclick: () => r.got && look(r), tabIndex: r.bad.length ? 0 : -1 }, sign(r));
+        if (r === picked) b.classList.add('picked');
+        return b;
+      });
+      grid.append(el('span', { className: 'dim' }, `${t('mapStep', { step: k })}, ${num(s.steps[k - 1].temp, 1)} °C`), el('div', { className: 'cells' }, ...cells));
+    }
+    out.push(el('h3', {}, t('mapTitle', { stage: i + 1, repeat: s.repeat })), grid);
+  }
+  if (out.length) out.push(el('p', { className: 'dim' }, t('mapLegend')));
+  return out;
+}
+function render() { // called at the start, after a change of language and after every comparison
+  $('start').hidden = !!file;
+  $('work').hidden = !file;
+  $('clear').disabled = !file;
+  $('formats').replaceChildren(...TEXT[lang].formats.map((x) => el('li', {}, x)));
+  $('method').replaceChildren(...TEXT[lang].method.map((x) => el('li', {}, x)));
+  $('status').textContent = message ? t(...message) + (file?.run.dropped ? ` ${t('dropped', { n: file.run.dropped })}` : '') : '';
+  if (!file) return;
+  const verdict = file.stages.length ? cmp.verdict : 'empty';
+  $('result').className = verdict;
+  $('verdict').textContent = t('v_' + verdict);
+  $('facts').replaceChildren(...facts().map(([k, v]) => el('div', {}, el('dt', {}, t(k)), el('dd', {}, v))));
+  $('issues').replaceChildren(...(cmp.issues.length ? cmp.issues.map((i) => {
+    const text = sentence(i), body = i.at === null || i.at === undefined ? el('span', {}, text) : el('button', { type: 'button', onclick: () => (i.worst?.got ? look(i.worst) : focus(i.at - 120, i.at + 120)) }, text);
+    const li = el('li', { className: i.level }, body);
+    if (i.level === 'note') li.prepend(el('small', {}, t('levelNote')));
+    return li;
+  }) : [el('li', { className: 'fine' }, file.stages.length ? t('noIssues', { n: cmp.wanted }) : t('noProgram'))]));
+  $('maps').replaceChildren(...maps());
+  $('save').disabled = !cmp.rows.length;
+
+  $('programFrom').textContent = t(file.source);
+  $('programBad').textContent = file.bad ? t('programBad', { n: file.bad }) : '';
+  $('program').setAttribute('aria-invalid', String(!!file.bad));
+  $('programReset').hidden = !file.run.method.length || file.source === 'programFile';
+  for (const [id, v] of [['tolTemp', limits.temp], ['tolTime', limits.time], ['tolLid', limits.lid], ['lidTarget', file.run.lidTarget]]) if (document.activeElement !== $(id)) $(id).value = num(v, 2);
+  for (const id of ['lidTarget', 'tolLid']) $(id).disabled = !file.run.lid;
+  $('columns').hidden = !file.table;
+  if (file.table) {
+    const names = file.table.columns.map((c) => [c.index, c.name || t('unnamed', { n: c.index + 1 })]), fill = (id, list, v) => { $(id).replaceChildren(...list.map(([k, s]) => el('option', { value: k }, s))); $(id).value = v; };
+    fill('colTime', names, file.choice.time);
+    fill('colUnit', ['s', 'min', 'h', 'ms'].map((u) => [u, t('u_' + u)]), file.choice.unit);
+    fill('colTemp', [...(file.table.sample.length > 1 ? [['all', t('allColumns', { n: file.table.sample.length })]] : []), ...names], file.choice.temp);
+    fill('colLid', [['', t('noColumn')], ...names], file.choice.lid);
+    $('colUnit').disabled = !!file.table.columns.find((c) => c.index === Number(file.choice.time))?.clock;
+    $('fahrenheit').checked = !!file.choice.fahrenheit;
+  }
+  if ($('all').open) table();
+  chart();
+}
+function tableRows() {
+  return cmp.rows.map((r) => [r.want?.stage ?? null, r.want?.cycle ?? null, r.want ? [...new Set(r.want.parts.map((p) => p.step))].join(' + ') : null, r.got ? Program.time(r.start) : null, r.want?.temp ?? null, r.got ? r.temp : null, r.got && r.want ? r.off : null,
+    r.want ? (r.want.time === Infinity ? '∞' : r.want.time) : null, r.got ? r.time : null, r.ramp ?? null, what(r)]);
+}
+function table() {
+  const digits = [0, 0, 0, 0, 2, 2, 2, 0, 1, 1];
+  $('rows').replaceChildren(...tableRows().map((row, i) => el('tr', { className: cmp.rows[i].bad.length || !cmp.rows[i].want ? 'off' : '' }, ...row.map((v, k) => el('td', { className: k > 2 && k < 10 ? 'n' : '' }, typeof v === 'number' ? num(Math.round(v * 100) / 100 + 0, digits[k]) + (k === 7 || k === 8 ? ' s' : '') : v ?? '')))));
+}
+
+// ---------- the graph ----------
+const end = () => file.run.t[file.run.t.length - 1];
+const whole = () => { const [a, b] = cmp.rows.some((r) => r.got) ? [cmp.from, cmp.to] : [0, end()], m = (b - a) * 0.01; return { from: Math.max(0, a - 60 - m), to: Math.min(end(), b + m) }; };
+function focus(from, to) {
+  const size = Math.min(end(), Math.max(20, to - from));
+  from = Math.min(Math.max(0, from), end() - size);
+  view = { from, to: from + size };
+  chart();
+}
+function look(r) {
+  picked = r;
+  const m = Math.max(40, (r.end - r.start) * 0.8);
+  focus(r.start - m, r.end + m);
+  $('maps').replaceChildren(...maps());
+  $('recorder').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  read(r.start + (r.end - r.start) / 2);
+}
+const zoom = (k, at = (view.from + view.to) / 2) => focus(at - (at - view.from) * k, at + (view.to - at) * k), move = (k) => { const d = (view.to - view.from) * k; focus(view.from + d, view.to + d); };
+function chart() {
+  drawn = Chart.draw($('paper'), file.run, cmp, view, limits, (n) => num(n + 0, 1));
+  $('paper').setAttribute('aria-label', t('chartLabel', { a: Program.time(view.from), b: Program.time(view.to) }));
+  $('legend').replaceChildren(...[['pen', file.table ? 'lSensor' : 'lSample'], ['plan', 'lProgram'], ...(file.run.lid ? [['lid', 'lLid']] : []), ['fault', 'lBad']].map(([c, k]) => el('li', { className: c }, t(k))));
+  $('readout').textContent = t('readoutHint');
+}
+function read(at) {
+  const { run } = file;
+  let i = Math.min(run.t.length - 1, Calc.lower(run.t, at));
+  if (i > 0 && at - run.t[i - 1] < run.t[i] - at) i--;
+  const x = drawn.x(run.t[i]), r = cmp.rows.find((q) => q.got && q.want && run.t[i] >= q.start && run.t[i] <= q.end);
+  drawn.hair.setAttribute('x1', x); drawn.hair.setAttribute('x2', x);
+  $('readout').textContent = t('readout', { time: Program.time(run.t[i]), temp: num(run.means[i], 1) }) + (run.lid?.[i] ? t('readoutLid', { lid: num(run.lid[i], 1) }) : '')
+    + (r ? t('readoutStep', { stage: r.want.stage, cycle: r.want.cycle, step: r.want.step, want: num(r.want.temp, 1) }) : '');
+}
+let drag = null;
+const place = (e) => drawn.time(e.clientX - $('paper').getBoundingClientRect().left);
+$('paper').onpointerdown = (e) => { drag = { x: e.clientX, view: { ...view }, size: drawn.right - drawn.left }; $('paper').setPointerCapture(e.pointerId); };
+$('paper').onpointermove = (e) => {
+  if (drag && Math.abs(e.clientX - drag.x) > 3) { const d = (drag.x - e.clientX) / drag.size * (drag.view.to - drag.view.from); focus(drag.view.from + d, drag.view.to + d); }
+  else if (!drag) read(place(e));
+};
+$('paper').onpointerup = $('paper').onpointercancel = (e) => { if (drag && Math.abs(e.clientX - drag.x) <= 3) read(place(e)); drag = null; };
+// scrolling the page over the graph stays scrolling; with Ctrl (or a pinch on a touchpad) it zooms
+$('paper').addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.25 : 0.8, place(e)); } }, { passive: false });
+$('paper').onkeydown = (e) => { const f = { ArrowLeft: () => move(-0.25), ArrowRight: () => move(0.25), '+': () => zoom(0.5), '=': () => zoom(0.5), '-': () => zoom(2), Home: () => { view = whole(); chart(); } }[e.key]; if (f) { e.preventDefault(); f(); } };
+$('earlier').onclick = () => move(-0.5);
+$('further').onclick = () => move(0.5);
+$('nearer').onclick = () => zoom(0.5);
+$('wider').onclick = () => zoom(2);
+$('whole').onclick = () => { view = whole(); picked = null; render(); };
+let width = innerWidth;
+addEventListener('resize', () => { if (file && innerWidth !== width) { width = innerWidth; chart(); } });
+
+// ---------- the settings ----------
+$('program').oninput = () => {
+  seal(); // a typed protocol can be private too
+  file.source = 'programMine';
+  compare(true);
+  if (!file.bad) remember('program', $('program').value);
+};
+$('programReset').onclick = () => { $('program').value = Program.format(Program.tidy(file.run.method), lang); file.source = 'programFile'; compare(true); };
+for (const [id, key] of [['tolTemp', 'temp'], ['tolTime', 'time'], ['tolLid', 'lid']]) $(id).onchange = () => { const n = Kit.number($(id).value); if (n !== null && n > 0) limits[key] = n; $(id).value = num(limits[key], 2); compare(); };
+$('lidTarget').onchange = () => { const n = Kit.number($('lidTarget').value); file.run.lidTarget = n !== null && n > 0 ? n : null; $('lidTarget').value = num(file.run.lidTarget, 2); compare(); };
+for (const [id, key] of [['colTime', 'time'], ['colUnit', 'unit'], ['colTemp', 'temp'], ['colLid', 'lid'], ['fahrenheit', 'fahrenheit']]) $(id).onchange = () => {
+  const choice = { ...file.choice, [key]: id === 'fahrenheit' ? $(id).checked : $(id).value }, lidTarget = file.run.lidTarget;
+  try { file.run = { ...Log.fromTable(file.table, choice), lidTarget }; file.choice = choice; message = ['opened', { name: file.name }]; } catch { message = ['noTable', { name: file.name }]; }
+  compare(true);
+};
+$('all').ontoggle = () => { if ($('all').open && file) table(); };
+$('save').onclick = () => download(t('outFile'), Kit.toCsv([['hStage', 'hCycle', 'hStep', 'hAt', 'hWant', 'hGot', 'hOff', 'hWantTime', 'hTime', 'hRamp', 'hNote'].map((k) => t(k) + (/Time/.test(k) ? ' (s)' : '')), ...tableRows().map((r) => r.map((v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)))], lang));
+$('print').onclick = () => print();
+$('example').onclick = () => openTable(Example.name, Example.text, { program: Example.program, lid: Example.lid });
+onFiles(async ([f]) => { await open(f); });
+start();
+</script>
+</body>
+</html>
