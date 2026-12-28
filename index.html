@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP -->
+<title>PCR Logboek</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-t="app"></h1>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" accept=".eds,.log,.csv,.tsv,.txt"></label>
+  <p id="status" role="status"></p>
+  <div class="tools">
+    <button type="button" id="clear" data-t="clear"></button>
+    <button type="button" id="help" data-t="help"></button>
+    <label class="pick"><span class="unseen" data-t="theme"></span><select id="theme"></select></label>
+    <button type="button" id="lang"></button>
+  </div>
+</header>
+<div id="update" role="status" hidden>
+  <p id="updateText"></p>
+  <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+  <button type="button" id="updateLater" data-t="updateLater"></button>
+</div>
+<main>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p data-t="startText"></p>
+      <ul id="formats"></ul>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><span class="dim" data-t="privacy"></span></div>
+    </div>
+  </section>
+  <div id="work" hidden>
+    <section id="result" aria-labelledby="verdict">
+      <h2 id="verdict"></h2>
+      <dl id="facts"></dl>
+      <div class="row acts"><button type="button" id="save" data-t="save"></button><button type="button" id="print" data-t="print"></button></div>
+    </section>
+    <section id="recorder" aria-labelledby="chartTitle">
+      <h2 id="chartTitle" class="unseen" data-t="chartTitle"></h2>
+      <div class="bar">
+        <ul id="legend"></ul>
+        <div class="row"><button type="button" id="earlier" data-t="earlier"></button><button type="button" id="nearer" data-t="nearer"></button><button type="button" id="wider" data-t="wider"></button><button type="button" id="further" data-t="further"></button><button type="button" id="whole" data-t="whole"></button></div>
+      </div>
+      <div id="paper" tabindex="0" role="img"></div>
+      <p id="readout" class="dim"></p>
+    </section>
+    <div class="columns">
+      <section aria-labelledby="issuesTitle">
+        <h2 id="issuesTitle" data-t="issuesTitle"></h2>
+        <ul id="issues"></ul>
+        <div id="maps"></div>
+      </section>
+      <section id="settings" aria-labelledby="programTitle">
+        <h2 id="programTitle" data-t="programTitle"></h2>
+        <label for="program" id="programFrom"></label>
+        <textarea id="program" rows="6" spellcheck="false" autocomplete="off" aria-describedby="programBad programHelp"></textarea>
+        <p id="programBad" class="bad" role="status"></p>
+        <p id="programHelp" class="dim" data-t="programHelp"></p>
+        <button type="button" id="programReset" data-t="programReset"></button>
+        <fieldset><legend data-t="limitsLegend"></legend>
+          <label><span data-t="tolTemp"></span><input type="text" inputmode="decimal" id="tolTemp"></label>
+          <label><span data-t="tolTime"></span><input type="text" inputmode="decimal" id="tolTime"></label>
+          <label><span data-t="lidTarget"></span><input type="text" inputmode="decimal" id="lidTarget"></label>
+          <label><span data-t="tolLid"></span><input type="text" inputmode="decimal" id="tolLid"></label>
+        </fieldset>
+        <fieldset id="columns"><legend data-t="columnsLegend"></legend>
+          <label><span data-t="colTime"></span><select id="colTime"></select></label>
+          <label><span data-t="colUnit"></span><select id="colUnit"></select></label>
+          <label><span data-t="colTemp"></span><select id="colTemp"></select></label>
+          <label><span data-t="colLid"></span><select id="colLid"></select></label>
+          <label class="check"><input type="checkbox" id="fahrenheit"><span data-t="fahrenheit"></span></label>
+        </fieldset>
+      </section>
+    </div>
+    <details id="all">
+      <summary data-t="allSteps"></summary>
+      <div class="scroll"><table>
+        <thead><tr><th data-t="hStage"></th><th data-t="hCycle"></th><th data-t="hStep"></th><th class="n" data-t="hAt"></th><th class="n" data-t="hWant"></th><th class="n" data-t="hGot"></th><th class="n" data-t="hOff"></th><th class="n" data-t="hWantTime"></th><th class="n" data-t="hTime"></th><th class="n" data-t="hRamp"></th><th data-t="hNote"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+  </div>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="methodTitle"></h3><ul id="method"></ul>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script src="tool.js"></script>
+<script src="kit-text.js"></script>
+<script src="kit.js"></script>
+<script src="zip.js"></script>
+<script src="log.js"></script>
+<script src="calc.js"></script>
+<script src="example.js"></script>
+<script src="text.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

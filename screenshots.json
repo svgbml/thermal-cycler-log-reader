@@ -1,0 +1,8 @@
+{
+  "build": "node build.js",
+  "page": "dist/Thermal-Cycler-Log-Reader.html",
+  "dark": true,
+  "shots": [
+    { "name": "overview", "alt": "Het voorbeeld in PCR Logboek", "steps": [{ "click": "#example" }] }
+  ]
+}

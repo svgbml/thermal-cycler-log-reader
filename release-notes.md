@@ -1,0 +1,3 @@
+- Eerste versie: controleert per cyclus en per stap of een PCR-run het programma heeft gevolgd.
+- Leest het temperatuurlog in `.eds` en `messages.log` (QuantStudio, StepOnePlus, ViiA 7), en CSV-bestanden met tijd en temperatuur.
+- Vindt verkeerde temperaturen, te korte of te lange stappen, ontbrekende cycli, gaten in het log en een te koud deksel.
